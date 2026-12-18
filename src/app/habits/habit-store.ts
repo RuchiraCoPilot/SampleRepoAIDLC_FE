@@ -3,8 +3,33 @@ import { Habit } from './habit';
 import { HabitNameResult, validateHabitName } from './habit-name';
 import { loadHabits, saveHabits } from './habit-storage';
 
+function blockedStorage(): Storage {
+  const blocked = (): never => {
+    throw new Error('Browser storage is not available');
+  };
+  return {
+    get length(): number {
+      return blocked();
+    },
+    clear: blocked,
+    getItem: blocked,
+    key: blocked,
+    removeItem: blocked,
+    setItem: blocked,
+  };
+}
+
+function browserStorage(): Storage {
+  try {
+    return localStorage;
+  } catch {
+    // Some browsers throw just for touching localStorage when site data is blocked.
+    return blockedStorage();
+  }
+}
+
 export const HABIT_STORAGE = new InjectionToken<Storage>('HABIT_STORAGE', {
-  factory: () => localStorage,
+  factory: browserStorage,
 });
 
 @Injectable({ providedIn: 'root' })

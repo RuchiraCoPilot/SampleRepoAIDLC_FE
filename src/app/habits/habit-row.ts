@@ -23,10 +23,14 @@ export class HabitRow {
   protected readonly isConfirming = signal(false);
 
   private readonly deleteButton = viewChild<ElementRef<HTMLButtonElement>>('deleteButton');
+  private readonly noButton = viewChild<ElementRef<HTMLButtonElement>>('noButton');
   private readonly injector = inject(Injector);
 
   protected startDelete(): void {
     this.isConfirming.set(true);
+    afterNextRender(() => this.noButton()?.nativeElement.focus(), {
+      injector: this.injector,
+    });
   }
 
   protected confirmDelete(): void {

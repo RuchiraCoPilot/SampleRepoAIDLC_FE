@@ -105,6 +105,18 @@ describe('HabitStore', () => {
     expect(store.saveFailed()).toBe(false);
   });
 
+  it('starts empty and reports a failed save when the browser blocks storage access', () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    vi.spyOn(window, 'localStorage', 'get').mockImplementation(() => {
+      throw new DOMException('Access is denied', 'SecurityError');
+    });
+    const store = TestBed.inject(HabitStore);
+    expect(store.habits()).toEqual([]);
+    expect(store.add('Drink water').ok).toBe(true);
+    expect(store.habits().length).toBe(1);
+    expect(store.saveFailed()).toBe(true);
+  });
+
   it('starts empty when the saved data is unreadable', () => {
     vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     const storage = createMemoryStorage();

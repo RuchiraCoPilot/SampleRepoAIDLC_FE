@@ -34,6 +34,15 @@ describe('HabitRow', () => {
     expect(button(fixture, 'Delete')).toBeUndefined();
   });
 
+  it('moves focus to No when the prompt appears', async () => {
+    const fixture = await createRow();
+    document.body.appendChild(fixture.nativeElement);
+    button(fixture, 'Delete')!.focus();
+    button(fixture, 'Delete')!.click();
+    await fixture.whenStable();
+    expect(document.activeElement).toBe(button(fixture, 'No'));
+  });
+
   it('emits deleteConfirmed once on Yes', async () => {
     const fixture = await createRow();
     const emitted = vi.fn();

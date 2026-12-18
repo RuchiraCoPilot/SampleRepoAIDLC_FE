@@ -6,7 +6,7 @@ import {
   signal,
   viewChild,
 } from '@angular/core';
-import { HabitNameError } from './habit-name';
+import { HabitNameError, MAX_HABIT_NAME_LENGTH } from './habit-name';
 import { HabitStore } from './habit-store';
 
 function describeError(error: HabitNameError, typedName: string): string {
@@ -16,7 +16,7 @@ function describeError(error: HabitNameError, typedName: string): string {
     case 'duplicate':
       return `You're already tracking "${typedName.trim()}".`;
     case 'too-long':
-      return 'Habit names can be at most 100 characters.';
+      return `Habit names can be at most ${MAX_HABIT_NAME_LENGTH} characters.`;
   }
 }
 
