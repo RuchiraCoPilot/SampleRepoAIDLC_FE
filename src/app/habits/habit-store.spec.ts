@@ -1,5 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 import { createMemoryStorage } from './testing/memory-storage';
+import { Habit } from './habit';
 import { HABIT_STORAGE, HabitStore } from './habit-store';
 import { loadHabits, saveHabits, STORAGE_KEY } from './habit-storage';
 
@@ -29,6 +30,7 @@ describe('HabitStore', () => {
     expect(habit.name).toBe('Drink water');
     expect(habit.id).not.toBe('');
     expect(habit.createdAt).toBe(START.toISOString());
+    expect(habit.completedDates).toEqual([]);
     expect(loadHabits(storage, START)).toEqual([habit]);
   });
 
@@ -80,7 +82,14 @@ describe('HabitStore', () => {
     const storage = createMemoryStorage();
     saveHabits(
       storage,
-      [{ id: 'h1', name: 'Drink water', createdAt: '2026-05-01T00:00:00.000Z' }],
+      [
+        {
+          id: 'h1',
+          name: 'Drink water',
+          createdAt: '2026-05-01T00:00:00.000Z',
+          completedDates: [],
+        },
+      ],
       new Date('2026-06-01T00:00:00.000Z'),
     );
     createStore(storage);
@@ -122,5 +131,134 @@ describe('HabitStore', () => {
     const storage = createMemoryStorage();
     storage.setItem(STORAGE_KEY, '{nope');
     expect(createStore(storage).habits()).toEqual([]);
+  });
+
+  describe('checking habits off for today', () => {
+    const DAY_1 = new Date(2026, 11, 18, 9, 0);
+    const DAY_2 = new Date(2026, 11, 19, 9, 0);
+
+    function storeWith(storage: Storage, ...names: string[]): HabitStore {
+      const store = createStore(storage);
+      names.forEach((name) => store.add(name));
+      return store;
+    }
+
+    beforeEach(() => vi.setSystemTime(DAY_1));
+
+    it('sets today to the local date key when the store is created', () => {
+      expect(createStore(createMemoryStorage()).today()).toBe('2026-12-18');
+    });
+
+    it('ticks a habit for today and saves it (AC1)', () => {
+      const storage = createMemoryStorage();
+      const store = storeWith(storage, 'Drink water');
+      store.setDoneToday(store.habits()[0].id, true);
+      expect(store.isDoneToday(store.habits()[0])).toBe(true);
+      expect(loadHabits(storage, DAY_1)[0].completedDates).toEqual(['2026-12-18']);
+    });
+
+    it('unticks a habit for today and saves it (AC2)', () => {
+      const storage = createMemoryStorage();
+      const store = storeWith(storage, 'Drink water');
+      const { id } = store.habits()[0];
+      store.setDoneToday(id, true);
+      store.setDoneToday(id, false);
+      expect(store.isDoneToday(store.habits()[0])).toBe(false);
+      expect(loadHabits(storage, DAY_1)[0].completedDates).toEqual([]);
+    });
+
+    it('stores the date once when a habit is ticked twice', () => {
+      const store = storeWith(createMemoryStorage(), 'Drink water');
+      const { id } = store.habits()[0];
+      store.setDoneToday(id, true);
+      store.setDoneToday(id, true);
+      expect(store.habits()[0].completedDates).toEqual(['2026-12-18']);
+    });
+
+    it('leaves the other habits untouched when one is ticked (AC5)', () => {
+      const store = storeWith(createMemoryStorage(), 'Drink water', 'Read');
+      const [first, second] = store.habits();
+      store.setDoneToday(first.id, true);
+      expect(store.habits()[1]).toBe(second);
+      expect(store.isDoneToday(store.habits()[1])).toBe(false);
+    });
+
+    it('still shows a habit as done after a reload (AC3)', () => {
+      const storage = createMemoryStorage();
+      const store = storeWith(storage, 'Drink water');
+      store.setDoneToday(store.habits()[0].id, true);
+      TestBed.resetTestingModule();
+      const reloaded = createStore(storage);
+      expect(reloaded.isDoneToday(reloaded.habits()[0])).toBe(true);
+    });
+
+    it('shows a new day as not done but keeps yesterday stored (AC4)', () => {
+      const storage = createMemoryStorage();
+      const store = storeWith(storage, 'Drink water');
+      store.setDoneToday(store.habits()[0].id, true);
+      TestBed.resetTestingModule();
+      vi.setSystemTime(DAY_2);
+      const nextDay = createStore(storage);
+      expect(nextDay.today()).toBe('2026-12-19');
+      expect(nextDay.isDoneToday(nextDay.habits()[0])).toBe(false);
+      expect(loadHabits(storage, DAY_2)[0].completedDates).toEqual(['2026-12-18']);
+    });
+
+    it('keeps recording for the page-load date when the page stays open past midnight', () => {
+      const store = storeWith(createMemoryStorage(), 'Drink water');
+      vi.setSystemTime(DAY_2);
+      expect(store.today()).toBe('2026-12-18');
+      store.setDoneToday(store.habits()[0].id, true);
+      expect(store.habits()[0].completedDates).toEqual(['2026-12-18']);
+    });
+
+    it('removes every trace of a deleted habit’s dates from storage (AC6)', () => {
+      const storage = createMemoryStorage();
+      const store = storeWith(storage, 'Drink water', 'Read');
+      store.setDoneToday(store.habits()[0].id, true);
+      store.remove(store.habits()[0].id);
+      const saved = JSON.parse(storage.getItem(STORAGE_KEY)!).habits as Habit[];
+      expect(saved.map((habit) => habit.name)).toEqual(['Read']);
+      expect(saved.flatMap((habit) => habit.completedDates)).toEqual([]);
+    });
+
+    it('does nothing for an unknown id', () => {
+      const storage = createMemoryStorage();
+      const store = storeWith(storage, 'Drink water');
+      const before = { habits: store.habits(), raw: storage.getItem(STORAGE_KEY) };
+      store.setDoneToday('missing', true);
+      expect(store.habits()).toBe(before.habits);
+      expect(storage.getItem(STORAGE_KEY)).toBe(before.raw);
+    });
+
+    it('unticks fully when today is listed twice in the saved data', () => {
+      const storage = createMemoryStorage();
+      const twice = { id: 'h1', name: 'Drink water', createdAt: DAY_1.toISOString() };
+      saveHabits(storage, [{ ...twice, completedDates: ['2026-12-18', '2026-12-18'] }], DAY_1);
+      const store = createStore(storage);
+      store.setDoneToday('h1', false);
+      expect(store.isDoneToday(store.habits()[0])).toBe(false);
+    });
+
+    it('keeps the tick on screen and reports a failed save', () => {
+      const storage = createMemoryStorage();
+      const store = storeWith(storage, 'Drink water');
+      storage.shouldFailWrites = true;
+      store.setDoneToday(store.habits()[0].id, true);
+      expect(store.isDoneToday(store.habits()[0])).toBe(true);
+      expect(store.saveFailed()).toBe(true);
+    });
+
+    it('migrates version-1 data at start-up and saves it back as version 2', () => {
+      const storage = createMemoryStorage();
+      const old = { id: 'h1', name: 'Drink water', createdAt: DAY_1.toISOString() };
+      storage.setItem(
+        STORAGE_KEY,
+        JSON.stringify({ version: 1, lastUsedAt: DAY_1.toISOString(), habits: [old] }),
+      );
+      const store = createStore(storage);
+      expect(store.habits()).toEqual([{ ...old, completedDates: [] }]);
+      expect(JSON.parse(storage.getItem(STORAGE_KEY)!).version).toBe(2);
+    });
   });
 });
