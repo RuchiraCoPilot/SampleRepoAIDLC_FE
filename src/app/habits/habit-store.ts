@@ -1,0 +1,54 @@
+import { inject, Injectable, InjectionToken, signal, Signal } from '@angular/core';
+import { Habit } from './habit';
+import { HabitNameResult, validateHabitName } from './habit-name';
+import { loadHabits, saveHabits } from './habit-storage';
+
+export const HABIT_STORAGE = new InjectionToken<Storage>('HABIT_STORAGE', {
+  factory: () => localStorage,
+});
+
+@Injectable({ providedIn: 'root' })
+export class HabitStore {
+  private readonly storage = inject(HABIT_STORAGE);
+  private readonly habitList = signal<readonly Habit[]>([]);
+  private readonly saveFailedFlag = signal(false);
+
+  readonly habits: Signal<readonly Habit[]> = this.habitList.asReadonly();
+  readonly saveFailed: Signal<boolean> = this.saveFailedFlag.asReadonly();
+
+  constructor() {
+    const saved = loadHabits(this.storage, new Date());
+    this.habitList.set(saved);
+    if (saved.length > 0) {
+      // Saving again moves "last used" to today, which restarts the 365-day expiry.
+      this.save();
+    }
+  }
+
+  add(rawName: string): HabitNameResult {
+    const result = validateHabitName(
+      rawName,
+      this.habitList().map((habit) => habit.name),
+    );
+    if (result.ok) {
+      const habit: Habit = {
+        id: crypto.randomUUID(),
+        name: result.name,
+        createdAt: new Date().toISOString(),
+      };
+      this.habitList.update((habits) => [...habits, habit]);
+      this.save();
+    }
+    return result;
+  }
+
+  remove(id: string): void {
+    this.habitList.update((habits) => habits.filter((habit) => habit.id !== id));
+    this.save();
+  }
+
+  private save(): void {
+    const isSaved = saveHabits(this.storage, this.habitList(), new Date());
+    this.saveFailedFlag.set(!isSaved);
+  }
+}

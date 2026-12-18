@@ -1,0 +1,18 @@
+<form class="flex flex-col gap-2" (submit)="onSubmit($event)">
+  <label for="habit-name" class="font-medium">Habit name</label>
+  <div class="flex gap-2">
+    <input
+      #nameInput
+      id="habit-name"
+      type="text"
+      autocomplete="off"
+      class="flex-1 rounded border border-gray-400 px-3 py-2"
+      [value]="text()"
+      (input)="onInput(nameInput.value)"
+    />
+    <button type="submit" class="rounded bg-blue-600 px-4 py-2 text-white hover:bg-blue-700">
+      Add
+    </button>
+  </div>
+  <p aria-live="polite" class="min-h-6 text-red-700">{{ errorMessage() }}</p>
+</form>
