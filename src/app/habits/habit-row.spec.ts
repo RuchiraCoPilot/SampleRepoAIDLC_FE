@@ -2,11 +2,20 @@ import { TestBed, ComponentFixture } from '@angular/core/testing';
 import { HabitRow } from './habit-row';
 import { Habit } from './habit';
 
-const HABIT: Habit = { id: 'h1', name: 'Drink water', createdAt: '2026-12-01T08:00:00.000Z' };
+const HABIT: Habit = {
+  id: 'h1',
+  name: 'Drink water',
+  createdAt: '2026-12-01T08:00:00.000Z',
+  completedDates: [],
+};
 
-async function createRow(habit: Habit = HABIT): Promise<ComponentFixture<HabitRow>> {
+async function createRow(
+  habit: Habit = HABIT,
+  isDone = false,
+): Promise<ComponentFixture<HabitRow>> {
   const fixture = TestBed.createComponent(HabitRow);
   fixture.componentRef.setInput('habit', habit);
+  fixture.componentRef.setInput('isDone', isDone);
   await fixture.whenStable();
   return fixture;
 }
@@ -16,7 +25,44 @@ function button(fixture: ComponentFixture<HabitRow>, label: string): HTMLButtonE
   return buttons.find((candidate) => candidate.textContent?.trim() === label);
 }
 
+function checkbox(fixture: ComponentFixture<HabitRow>): HTMLInputElement {
+  return fixture.nativeElement.querySelector('input[type="checkbox"]');
+}
+
+function nameElement(fixture: ComponentFixture<HabitRow>): HTMLElement {
+  const spans: HTMLElement[] = Array.from(fixture.nativeElement.querySelectorAll('span'));
+  return spans.find((candidate) => candidate.textContent?.trim() === 'Drink water')!;
+}
+
 describe('HabitRow', () => {
+  it('has a checkbox named "Done today: <name>" that is unticked when not done', async () => {
+    const checkboxEl = checkbox(await createRow());
+    expect(checkboxEl.getAttribute('aria-label')).toBe('Done today: Drink water');
+    expect(checkboxEl.checked).toBe(false);
+  });
+
+  it('shows the checkbox ticked when the habit is done', async () => {
+    expect(checkbox(await createRow(HABIT, true)).checked).toBe(true);
+  });
+
+  it('emits doneChange true and then false as the box is clicked', async () => {
+    const fixture = await createRow();
+    const emitted = vi.fn();
+    fixture.componentInstance.doneChange.subscribe(emitted);
+    checkbox(fixture).click();
+    checkbox(fixture).click();
+    expect(emitted).toHaveBeenNthCalledWith(1, true);
+    expect(emitted).toHaveBeenNthCalledWith(2, false);
+  });
+
+  it('greys the name with a line through it only when done', async () => {
+    const notDone = nameElement(await createRow());
+    expect(notDone.classList.contains('line-through')).toBe(false);
+    const done = nameElement(await createRow(HABIT, true));
+    expect(done.classList.contains('line-through')).toBe(true);
+    expect(done.classList.contains('text-gray-500')).toBe(true);
+  });
+
   it('shows the name and a Delete button, with no prompt', async () => {
     const fixture = await createRow();
     expect(fixture.nativeElement.textContent).toContain('Drink water');

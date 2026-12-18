@@ -1,4 +1,5 @@
 import { TestBed, ComponentFixture } from '@angular/core/testing';
+import { Habit } from './habit';
 import { HabitsPage } from './habits-page';
 import { HABIT_STORAGE } from './habit-store';
 import { loadHabits, saveHabits } from './habit-storage';
@@ -6,8 +7,8 @@ import { createMemoryStorage, MemoryStorage } from './testing/memory-storage';
 
 const NOW = new Date();
 
-function habit(name: string): { id: string; name: string; createdAt: string } {
-  return { id: `id-${name}`, name, createdAt: NOW.toISOString() };
+function habit(name: string): Habit {
+  return { id: `id-${name}`, name, createdAt: NOW.toISOString(), completedDates: [] };
 }
 
 async function createPage(
@@ -34,6 +35,12 @@ function rowButton(
   const row = rows.find((candidate) => candidate.textContent?.includes(habitName))!;
   const buttons: HTMLButtonElement[] = Array.from(row.querySelectorAll('button'));
   return buttons.find((candidate) => candidate.textContent?.trim() === label)!;
+}
+
+function rowCheckbox(fixture: ComponentFixture<HabitsPage>, habitName: string): HTMLInputElement {
+  const rows: HTMLElement[] = Array.from(fixture.nativeElement.querySelectorAll('li'));
+  const row = rows.find((candidate) => candidate.textContent?.includes(habitName))!;
+  return row.querySelector('input[type="checkbox"]')!;
 }
 
 describe('HabitsPage', () => {
@@ -116,5 +123,71 @@ describe('HabitsPage', () => {
   it('has a Habits heading', async () => {
     const { fixture } = await createPage([]);
     expect(fixture.nativeElement.querySelector('h1').textContent.trim()).toBe('Habits');
+  });
+
+  describe('checking off habits', () => {
+    const TODAY_KEY = '2026-12-18';
+
+    function seedDone(storage: MemoryStorage): void {
+      saveHabits(
+        storage,
+        [{ ...habit('Drink water'), completedDates: [TODAY_KEY] }, habit('Read')],
+        new Date(),
+      );
+    }
+
+    beforeEach(() => vi.setSystemTime(new Date(2026, 11, 18, 9, 0)));
+    afterEach(() => vi.useRealTimers());
+
+    it('shows today’s date in full under the heading', async () => {
+      const { fixture } = await createPage([]);
+      expect(fixture.nativeElement.textContent).toContain('Today: Friday, December 18, 2026');
+    });
+
+    it('ticks only the clicked habit and saves it (AC1, AC5)', async () => {
+      const { fixture, storage } = await createPage(['Drink water', 'Read']);
+      rowCheckbox(fixture, 'Drink water').click();
+      await fixture.whenStable();
+      expect(rowCheckbox(fixture, 'Drink water').checked).toBe(true);
+      expect(rowCheckbox(fixture, 'Read').checked).toBe(false);
+      expect(loadHabits(storage, new Date())[0].completedDates).toEqual([TODAY_KEY]);
+    });
+
+    it('unticks a habit when its box is clicked again (AC2)', async () => {
+      const { fixture, storage } = await createPage([], seedDone);
+      rowCheckbox(fixture, 'Drink water').click();
+      await fixture.whenStable();
+      expect(rowCheckbox(fixture, 'Drink water').checked).toBe(false);
+      expect(loadHabits(storage, new Date())[0].completedDates).toEqual([]);
+    });
+
+    it('opens with a habit saved for today already ticked (AC3)', async () => {
+      const { fixture } = await createPage([], seedDone);
+      expect(rowCheckbox(fixture, 'Drink water').checked).toBe(true);
+      expect(rowCheckbox(fixture, 'Read').checked).toBe(false);
+    });
+
+    it('keeps the tick and shows the save-failed message when saving fails', async () => {
+      const { fixture, storage } = await createPage(['Drink water']);
+      storage.shouldFailWrites = true;
+      rowCheckbox(fixture, 'Drink water').click();
+      await fixture.whenStable();
+      expect(fixture.nativeElement.querySelector('[role="alert"]')).not.toBeNull();
+      expect(rowCheckbox(fixture, 'Drink water').checked).toBe(true);
+    });
+
+    it('keeps focus on the checkbox after ticking', async () => {
+      const { fixture } = await createPage(['Drink water']);
+      document.body.appendChild(fixture.nativeElement);
+      try {
+        const box = rowCheckbox(fixture, 'Drink water');
+        box.focus();
+        box.click();
+        await fixture.whenStable();
+        expect(document.activeElement).toBe(box);
+      } finally {
+        fixture.nativeElement.remove();
+      }
+    });
   });
 });

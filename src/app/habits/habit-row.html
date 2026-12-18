@@ -1,5 +1,16 @@
 <div class="flex items-center justify-between gap-4 py-2">
-  <span class="break-words">{{ habit().name }}</span>
+  <div class="flex min-w-0 items-center gap-2">
+    <input
+      #doneBox
+      type="checkbox"
+      [checked]="isDone()"
+      [attr.aria-label]="'Done today: ' + habit().name"
+      (change)="doneChange.emit(doneBox.checked)"
+    />
+    <span class="break-words" [class]="isDone() ? 'line-through text-gray-500' : ''">{{
+      habit().name
+    }}</span>
+  </div>
   @if (isConfirming()) {
     <span class="flex items-center gap-2">
       <span>Delete "{{ habit().name }}"?</span>
