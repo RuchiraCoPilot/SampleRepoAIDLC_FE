@@ -32,6 +32,10 @@ export class AddHabitForm {
   protected readonly text = signal('');
   protected readonly errorMessage = signal('');
 
+  focus(): void {
+    this.nameInput().nativeElement.focus();
+  }
+
   protected onInput(value: string): void {
     this.text.set(value);
     this.errorMessage.set('');

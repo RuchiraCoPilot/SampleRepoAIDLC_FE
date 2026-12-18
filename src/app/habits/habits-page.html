@@ -12,7 +12,7 @@
     <ul class="divide-y divide-gray-200">
       @for (habit of store.habits(); track habit.id) {
         <li>
-          <app-habit-row [habit]="habit" (deleteConfirmed)="store.remove(habit.id)" />
+          <app-habit-row [habit]="habit" (deleteConfirmed)="onDeleteConfirmed(habit.id)" />
         </li>
       }
     </ul>

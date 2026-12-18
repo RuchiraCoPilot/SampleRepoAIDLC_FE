@@ -78,6 +78,17 @@ describe('HabitsPage', () => {
     expect(loadHabits(storage, new Date())).toEqual([]);
   });
 
+  it('moves focus to the habit name box after Yes removes a habit', async () => {
+    const { fixture } = await createPage(['Drink water']);
+    document.body.appendChild(fixture.nativeElement);
+    rowButton(fixture, 'Drink water', 'Delete').click();
+    await fixture.whenStable();
+    rowButton(fixture, 'Drink water', 'Yes').click();
+    await fixture.whenStable();
+    expect(document.activeElement).toBe(fixture.nativeElement.querySelector('#habit-name'));
+    fixture.nativeElement.remove();
+  });
+
   it('keeps the habit after No', async () => {
     const { fixture } = await createPage(['Drink water']);
     rowButton(fixture, 'Drink water', 'Delete').click();
