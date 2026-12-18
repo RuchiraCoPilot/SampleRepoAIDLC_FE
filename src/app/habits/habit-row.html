@@ -1,0 +1,33 @@
+<div class="flex items-center justify-between gap-4 py-2">
+  <span class="break-words">{{ habit().name }}</span>
+  @if (isConfirming()) {
+    <span class="flex items-center gap-2">
+      <span>Delete "{{ habit().name }}"?</span>
+      <button
+        type="button"
+        class="rounded bg-red-600 px-3 py-1 text-white hover:bg-red-700"
+        (click)="confirmDelete()"
+      >
+        Yes
+      </button>
+      <button
+        #noButton
+        type="button"
+        class="rounded border border-gray-400 px-3 py-1 hover:bg-gray-100"
+        (click)="cancelDelete()"
+      >
+        No
+      </button>
+    </span>
+  } @else {
+    <button
+      #deleteButton
+      type="button"
+      class="rounded border border-gray-400 px-3 py-1 hover:bg-gray-100"
+      [attr.aria-label]="'Delete ' + habit().name"
+      (click)="startDelete()"
+    >
+      Delete
+    </button>
+  }
+</div>

@@ -1,0 +1,20 @@
+<main class="mx-auto flex max-w-xl flex-col gap-4 p-6">
+  <h1 class="text-2xl font-bold">Habits</h1>
+  <app-add-habit-form />
+  @if (store.saveFailed()) {
+    <p role="alert" class="rounded border border-red-700 bg-red-50 p-2 text-red-700">
+      Couldn't save your habits in this browser — changes will be lost on reload.
+    </p>
+  }
+  @if (store.habits().length === 0) {
+    <p>No habits yet. Add your first habit above to get started.</p>
+  } @else {
+    <ul class="divide-y divide-gray-200">
+      @for (habit of store.habits(); track habit.id) {
+        <li>
+          <app-habit-row [habit]="habit" (deleteConfirmed)="onDeleteConfirmed(habit.id)" />
+        </li>
+      }
+    </ul>
+  }
+</main>
