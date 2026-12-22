@@ -7,9 +7,12 @@
       [attr.aria-label]="'Done today: ' + habit().name"
       (change)="doneChange.emit(doneBox.checked)"
     />
-    <span class="break-words" [class]="isDone() ? 'line-through text-gray-500' : ''">{{
-      habit().name
-    }}</span>
+    <div class="min-w-0">
+      <span class="break-words" [class]="isDone() ? 'line-through text-gray-500' : ''">{{
+        habit().name
+      }}</span>
+      <p class="text-sm text-gray-500">{{ streakText() }}</p>
+    </div>
   </div>
   @if (isConfirming()) {
     <span class="flex items-center gap-2">

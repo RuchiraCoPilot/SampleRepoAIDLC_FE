@@ -1,5 +1,6 @@
 import { TestBed, ComponentFixture } from '@angular/core/testing';
 import { Habit } from './habit';
+import { EMPTY_STREAK, HabitStreak } from './streak';
 import { HabitsPage } from './habits-page';
 import { HABIT_STORAGE } from './habit-store';
 import { loadHabits, saveHabits } from './habit-storage';
@@ -8,7 +9,13 @@ import { createMemoryStorage, MemoryStorage } from './testing/memory-storage';
 const NOW = new Date();
 
 function habit(name: string): Habit {
-  return { id: `id-${name}`, name, createdAt: NOW.toISOString(), completedDates: [] };
+  return {
+    id: `id-${name}`,
+    name,
+    createdAt: NOW.toISOString(),
+    completedDates: [],
+    streak: EMPTY_STREAK,
+  };
 }
 
 async function createPage(
@@ -188,6 +195,51 @@ describe('HabitsPage', () => {
       } finally {
         fixture.nativeElement.remove();
       }
+    });
+  });
+
+  describe('showing streaks', () => {
+    beforeEach(() => vi.setSystemTime(new Date(2026, 11, 18, 9, 0)));
+    afterEach(() => vi.useRealTimers());
+
+    function rowText(fixture: ComponentFixture<HabitsPage>, habitName: string): string {
+      const rows: HTMLElement[] = Array.from(fixture.nativeElement.querySelectorAll('li'));
+      return rows.find((candidate) => candidate.textContent?.includes(habitName))!.textContent!;
+    }
+
+    function seedRun(storage: MemoryStorage): void {
+      const streak: HabitStreak = {
+        current: 2,
+        longest: 2,
+        lastDate: '2026-12-17',
+        beforeLast: null,
+      };
+      saveHabits(
+        storage,
+        [
+          { ...habit('Drink water'), completedDates: ['2026-12-16', '2026-12-17'], streak },
+          habit('Read'),
+        ],
+        new Date(),
+      );
+    }
+
+    it('updates the clicked habit’s streak line at once and leaves the others (AC5)', async () => {
+      const { fixture } = await createPage([], seedRun);
+      expect(rowText(fixture, 'Drink water')).toContain('Current streak: 2 days · Longest: 2 days');
+      rowCheckbox(fixture, 'Drink water').click();
+      await fixture.whenStable();
+      expect(rowText(fixture, 'Drink water')).toContain('Current streak: 3 days · Longest: 3 days');
+      expect(rowText(fixture, 'Read')).toContain('Current streak: 0 days · Longest: 0 days');
+    });
+
+    it('puts the streak line back when the box is unticked', async () => {
+      const { fixture } = await createPage([], seedRun);
+      rowCheckbox(fixture, 'Drink water').click();
+      await fixture.whenStable();
+      rowCheckbox(fixture, 'Drink water').click();
+      await fixture.whenStable();
+      expect(rowText(fixture, 'Drink water')).toContain('Current streak: 2 days · Longest: 2 days');
     });
   });
 });

@@ -1,12 +1,14 @@
 import { TestBed, ComponentFixture } from '@angular/core/testing';
 import { HabitRow } from './habit-row';
 import { Habit } from './habit';
+import { EMPTY_STREAK, HabitStreak } from './streak';
 
 const HABIT: Habit = {
   id: 'h1',
   name: 'Drink water',
   createdAt: '2026-12-01T08:00:00.000Z',
   completedDates: [],
+  streak: EMPTY_STREAK,
 };
 
 async function createRow(
@@ -116,5 +118,47 @@ describe('HabitRow', () => {
     const fixture = await createRow({ ...HABIT, name: '<b>bold</b>' });
     expect(fixture.nativeElement.textContent).toContain('<b>bold</b>');
     expect(fixture.nativeElement.querySelector('b')).toBeNull();
+  });
+
+  describe('streak line', () => {
+    function streakLine(fixture: ComponentFixture<HabitRow>): HTMLElement {
+      return fixture.nativeElement.querySelector('p.text-gray-500');
+    }
+
+    function withStreak(current: number, longest: number): Habit {
+      const streak: HabitStreak = { current, longest, lastDate: null, beforeLast: null };
+      return { ...HABIT, streak };
+    }
+
+    it('shows the current and longest streak under the name', async () => {
+      const fixture = await createRow(withStreak(3, 5));
+      expect(streakLine(fixture).textContent?.trim()).toBe(
+        'Current streak: 3 days · Longest: 5 days',
+      );
+    });
+
+    it.each([
+      [1, 1, 'Current streak: 1 day · Longest: 1 day'],
+      [0, 0, 'Current streak: 0 days · Longest: 0 days'],
+      [1, 2, 'Current streak: 1 day · Longest: 2 days'],
+    ])('words %i and %i as "%s"', async (current, longest, expected) => {
+      const fixture = await createRow(withStreak(current, longest));
+      expect(streakLine(fixture).textContent?.trim()).toBe(expected);
+    });
+
+    it('shows the streak line after the name, in small grey text, with no live region', async () => {
+      const fixture = await createRow(withStreak(3, 5));
+      const line = streakLine(fixture);
+      expect(line.classList.contains('text-sm')).toBe(true);
+      expect(line.getAttribute('aria-live')).toBeNull();
+      expect(nameElement(fixture).compareDocumentPosition(line)).toBe(
+        Node.DOCUMENT_POSITION_FOLLOWING,
+      );
+    });
+
+    it('does not strike through the streak line when the habit is done', async () => {
+      const line = streakLine(await createRow(withStreak(3, 5), true));
+      expect(line.classList.contains('line-through')).toBe(false);
+    });
   });
 });

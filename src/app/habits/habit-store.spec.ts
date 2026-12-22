@@ -3,6 +3,7 @@ import { createMemoryStorage } from './testing/memory-storage';
 import { Habit } from './habit';
 import { HABIT_STORAGE, HabitStore } from './habit-store';
 import { loadHabits, saveHabits, STORAGE_KEY } from './habit-storage';
+import { EMPTY_STREAK, HabitStreak } from './streak';
 
 const START = new Date('2026-12-17T12:00:00.000Z');
 
@@ -88,6 +89,7 @@ describe('HabitStore', () => {
           name: 'Drink water',
           createdAt: '2026-05-01T00:00:00.000Z',
           completedDates: [],
+          streak: EMPTY_STREAK,
         },
       ],
       new Date('2026-06-01T00:00:00.000Z'),
@@ -234,7 +236,11 @@ describe('HabitStore', () => {
     it('unticks fully when today is listed twice in the saved data', () => {
       const storage = createMemoryStorage();
       const twice = { id: 'h1', name: 'Drink water', createdAt: DAY_1.toISOString() };
-      saveHabits(storage, [{ ...twice, completedDates: ['2026-12-18', '2026-12-18'] }], DAY_1);
+      saveHabits(
+        storage,
+        [{ ...twice, completedDates: ['2026-12-18', '2026-12-18'], streak: EMPTY_STREAK }],
+        DAY_1,
+      );
       const store = createStore(storage);
       store.setDoneToday('h1', false);
       expect(store.isDoneToday(store.habits()[0])).toBe(false);
@@ -249,7 +255,7 @@ describe('HabitStore', () => {
       expect(store.saveFailed()).toBe(true);
     });
 
-    it('migrates version-1 data at start-up and saves it back as version 2', () => {
+    it('migrates version-1 data at start-up and saves it back as version 3', () => {
       const storage = createMemoryStorage();
       const old = { id: 'h1', name: 'Drink water', createdAt: DAY_1.toISOString() };
       storage.setItem(
@@ -257,8 +263,181 @@ describe('HabitStore', () => {
         JSON.stringify({ version: 1, lastUsedAt: DAY_1.toISOString(), habits: [old] }),
       );
       const store = createStore(storage);
-      expect(store.habits()).toEqual([{ ...old, completedDates: [] }]);
-      expect(JSON.parse(storage.getItem(STORAGE_KEY)!).version).toBe(2);
+      expect(store.habits()).toEqual([{ ...old, completedDates: [], streak: EMPTY_STREAK }]);
+      expect(JSON.parse(storage.getItem(STORAGE_KEY)!).version).toBe(3);
+    });
+  });
+
+  describe('streaks', () => {
+    const day = (dayOfMonth: number): Date => new Date(2026, 11, dayOfMonth, 9, 0);
+
+    function seed(storage: Storage, streak: HabitStreak, completedDates: string[] = []): void {
+      saveHabits(
+        storage,
+        [
+          {
+            id: 'h1',
+            name: 'Drink water',
+            createdAt: day(1).toISOString(),
+            completedDates,
+            streak,
+          },
+        ],
+        day(18),
+      );
+    }
+
+    beforeEach(() => vi.setSystemTime(day(18)));
+
+    it('sets a lapsed current streak to 0 at start-up, keeps the longest and saves it (AC3)', () => {
+      const storage = createMemoryStorage();
+      seed(storage, { current: 3, longest: 5, lastDate: '2026-12-15', beforeLast: null });
+      const expected = { current: 0, longest: 5, lastDate: '2026-12-15', beforeLast: null };
+      expect(createStore(storage).habits()[0].streak).toEqual(expected);
+      expect(loadHabits(storage, day(18))[0].streak).toEqual(expected);
+    });
+
+    it('keeps a current streak whose last tick was yesterday (AC2)', () => {
+      const storage = createMemoryStorage();
+      const streak = { current: 2, longest: 2, lastDate: '2026-12-17', beforeLast: null };
+      seed(storage, streak);
+      expect(createStore(storage).habits()[0].streak).toEqual(streak);
+    });
+
+    it('shows 0 when the last tick is in the future, then starts again at 1 on a tick', () => {
+      const storage = createMemoryStorage();
+      seed(storage, { current: 3, longest: 3, lastDate: '2026-12-25', beforeLast: null });
+      const store = createStore(storage);
+      expect(store.habits()[0].streak.current).toBe(0);
+      store.setDoneToday('h1', true);
+      expect(store.habits()[0].streak).toMatchObject({
+        current: 1,
+        longest: 3,
+        lastDate: '2026-12-18',
+      });
+    });
+
+    it('raises the current and longest streak on a tick and saves it (AC5)', () => {
+      const storage = createMemoryStorage();
+      seed(storage, { current: 2, longest: 2, lastDate: '2026-12-17', beforeLast: null }, [
+        '2026-12-16',
+        '2026-12-17',
+      ]);
+      const store = createStore(storage);
+      store.setDoneToday('h1', true);
+      const expected = {
+        current: 3,
+        longest: 3,
+        lastDate: '2026-12-18',
+        beforeLast: { current: 2, longest: 2, lastDate: '2026-12-17' },
+      };
+      expect(store.habits()[0].streak).toEqual(expected);
+      expect(loadHabits(storage, day(18))[0].streak).toEqual(expected);
+    });
+
+    it('restores the numbers from before today’s tick on an untick and saves them', () => {
+      const storage = createMemoryStorage();
+      const before = { current: 2, longest: 2, lastDate: '2026-12-17', beforeLast: null };
+      seed(storage, before, ['2026-12-16', '2026-12-17']);
+      const store = createStore(storage);
+      store.setDoneToday('h1', true);
+      store.setDoneToday('h1', false);
+      expect(store.habits()[0].streak).toEqual(before);
+      expect(loadHabits(storage, day(18))[0].streak).toEqual(before);
+    });
+
+    it('still restores the exact numbers when unticking after a reload on the same day', () => {
+      const storage = createMemoryStorage();
+      const before = { current: 4, longest: 4, lastDate: '2026-12-17', beforeLast: null };
+      seed(storage, before);
+      createStore(storage).setDoneToday('h1', true);
+      TestBed.resetTestingModule();
+      const reloaded = createStore(storage);
+      reloaded.setDoneToday('h1', false);
+      expect(reloaded.habits()[0].streak).toEqual(before);
+    });
+
+    it('gives a new habit 0 and 0 (AC4)', () => {
+      const store = createStore(createMemoryStorage());
+      store.add('Drink water');
+      expect(store.habits()[0].streak).toEqual(EMPTY_STREAK);
+    });
+
+    it('counts three days in a row, restarts after a skipped day and keeps the longest (AC1, AC6)', () => {
+      const storage = createMemoryStorage();
+      createStore(storage).add('Drink water');
+      const { id } = loadHabits(storage, day(18))[0];
+      const currents: number[] = [];
+      let streak: HabitStreak = EMPTY_STREAK;
+      for (const date of [day(18), day(19), day(20), day(22)]) {
+        TestBed.resetTestingModule();
+        vi.setSystemTime(date);
+        const store = createStore(storage);
+        store.setDoneToday(id, true);
+        streak = store.habits()[0].streak;
+        currents.push(streak.current);
+      }
+      expect(currents).toEqual([1, 2, 3, 1]);
+      expect(streak.longest).toBe(3);
+    });
+
+    it('leaves the other habits’ streaks untouched when one is ticked', () => {
+      const store = createStore(createMemoryStorage());
+      store.add('Drink water');
+      store.add('Read');
+      const [first, second] = store.habits();
+      store.setDoneToday(first.id, true);
+      expect(store.habits()[1]).toBe(second);
+    });
+
+    it('removes a habit’s streak from storage with the habit', () => {
+      const storage = createMemoryStorage();
+      const store = createStore(storage);
+      store.add('Drink water');
+      store.add('Read');
+      store.setDoneToday(store.habits()[0].id, true);
+      store.remove(store.habits()[0].id);
+      const saved = JSON.parse(storage.getItem(STORAGE_KEY)!).habits as Habit[];
+      expect(saved.map((habit) => habit.name)).toEqual(['Read']);
+      expect(saved[0].streak).toEqual(EMPTY_STREAK);
+    });
+
+    it('keeps the new streak on screen and reports a failed save', () => {
+      const storage = createMemoryStorage();
+      const store = createStore(storage);
+      store.add('Drink water');
+      storage.shouldFailWrites = true;
+      store.setDoneToday(store.habits()[0].id, true);
+      expect(store.habits()[0].streak.current).toBe(1);
+      expect(store.saveFailed()).toBe(true);
+    });
+
+    it('ticks with the page-load date when the page stays open past midnight', () => {
+      const store = createStore(createMemoryStorage());
+      store.add('Drink water');
+      vi.setSystemTime(day(19));
+      store.setDoneToday(store.habits()[0].id, true);
+      expect(store.habits()[0].streak.lastDate).toBe('2026-12-18');
+    });
+
+    it('upgrades version-2 data at start-up and saves it back as version 3', () => {
+      const storage = createMemoryStorage();
+      const old = { id: 'h1', name: 'Drink water', createdAt: day(1).toISOString() };
+      storage.setItem(
+        STORAGE_KEY,
+        JSON.stringify({
+          version: 2,
+          lastUsedAt: day(18).toISOString(),
+          habits: [{ ...old, completedDates: ['2026-12-16', '2026-12-17'] }],
+        }),
+      );
+      const store = createStore(storage);
+      expect(store.habits()[0].streak).toMatchObject({
+        current: 2,
+        longest: 2,
+        lastDate: '2026-12-17',
+      });
+      expect(JSON.parse(storage.getItem(STORAGE_KEY)!).version).toBe(3);
     });
   });
 });

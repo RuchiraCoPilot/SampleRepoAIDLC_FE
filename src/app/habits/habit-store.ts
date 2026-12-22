@@ -3,6 +3,7 @@ import { Habit } from './habit';
 import { HabitNameResult, validateHabitName } from './habit-name';
 import { loadHabits, saveHabits } from './habit-storage';
 import { toLocalDateKey } from './local-date';
+import { checkToday, EMPTY_STREAK, refreshForToday, uncheckToday } from './streak';
 
 function blockedStorage(): Storage {
   const blocked = (): never => {
@@ -47,7 +48,11 @@ export class HabitStore {
   readonly saveFailed: Signal<boolean> = this.saveFailedFlag.asReadonly();
 
   constructor() {
-    const saved = loadHabits(this.storage, new Date());
+    const today = this.today();
+    const saved = loadHabits(this.storage, new Date()).map((habit) => ({
+      ...habit,
+      streak: refreshForToday(habit.streak, today),
+    }));
     this.habitList.set(saved);
     if (saved.length > 0) {
       // Saving again moves "last used" to today, which restarts the 365-day expiry.
@@ -66,6 +71,7 @@ export class HabitStore {
         name: result.name,
         createdAt: new Date().toISOString(),
         completedDates: [],
+        streak: EMPTY_STREAK,
       };
       this.habitList.update((habits) => [...habits, habit]);
       this.save();
@@ -93,7 +99,11 @@ export class HabitStore {
           return habit;
         }
         const others = habit.completedDates.filter((date) => date !== today);
-        return { ...habit, completedDates: isDone ? [...others, today] : others };
+        return {
+          ...habit,
+          completedDates: isDone ? [...others, today] : others,
+          streak: isDone ? checkToday(habit.streak, today) : uncheckToday(habit.streak, today),
+        };
       }),
     );
     this.save();
