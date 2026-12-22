@@ -18,3 +18,9 @@ export function localDateKeyToDate(key: string): Date {
 export function isLocalDateKey(value: unknown): value is string {
   return typeof value === 'string' && LOCAL_DATE_KEY_PATTERN.test(value);
 }
+
+/** The day before a key. Built from parts, which handles month and year ends, leap days and daylight-saving changes; new Date(key) (UTC) or subtracting 24 hours would not. */
+export function previousDateKey(key: string): string {
+  const date = localDateKeyToDate(key);
+  return toLocalDateKey(new Date(date.getFullYear(), date.getMonth(), date.getDate() - 1));
+}

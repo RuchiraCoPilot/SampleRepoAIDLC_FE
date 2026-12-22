@@ -1,4 +1,4 @@
-import { isLocalDateKey, localDateKeyToDate, toLocalDateKey } from './local-date';
+import { isLocalDateKey, localDateKeyToDate, previousDateKey, toLocalDateKey } from './local-date';
 
 describe('local date helpers', () => {
   it('formats a morning date as YYYY-MM-DD', () => {
@@ -35,5 +35,19 @@ describe('local date helpers', () => {
     for (const bad of ['2026-1-8', '18-12-2026', '2026-12-18T00:00', '', 20261218, null]) {
       expect(isLocalDateKey(bad)).toBe(false);
     }
+  });
+
+  it.each([
+    ['2026-12-18', '2026-12-17'],
+    ['2026-12-01', '2026-11-30'],
+    ['2027-01-01', '2026-12-31'],
+    ['2028-03-01', '2028-02-29'],
+    ['2026-03-01', '2026-02-28'],
+    ['2026-03-08', '2026-03-07'], // US daylight-saving start
+    ['2026-03-29', '2026-03-28'], // EU daylight-saving start
+    ['2026-11-01', '2026-10-31'], // US daylight-saving end
+    ['2026-10-25', '2026-10-24'], // EU daylight-saving end
+  ])('gives %s the previous day %s', (key, expected) => {
+    expect(previousDateKey(key)).toBe(expected);
   });
 });
