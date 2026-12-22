@@ -2,6 +2,7 @@ import { inject, Injectable, InjectionToken, signal, Signal } from '@angular/cor
 import { Habit } from './habit';
 import { HabitNameResult, validateHabitName } from './habit-name';
 import { loadHabits, saveHabits } from './habit-storage';
+import { toLocalDateKey } from './local-date';
 
 function blockedStorage(): Storage {
   const blocked = (): never => {
@@ -38,6 +39,10 @@ export class HabitStore {
   private readonly habitList = signal<readonly Habit[]>([]);
   private readonly saveFailedFlag = signal(false);
 
+  private readonly todayKey = signal(toLocalDateKey(new Date()));
+
+  /** Local date key fixed when the store is created: the date the page was opened on. */
+  readonly today: Signal<string> = this.todayKey.asReadonly();
   readonly habits: Signal<readonly Habit[]> = this.habitList.asReadonly();
   readonly saveFailed: Signal<boolean> = this.saveFailedFlag.asReadonly();
 
@@ -60,6 +65,7 @@ export class HabitStore {
         id: crypto.randomUUID(),
         name: result.name,
         createdAt: new Date().toISOString(),
+        completedDates: [],
       };
       this.habitList.update((habits) => [...habits, habit]);
       this.save();
@@ -69,6 +75,27 @@ export class HabitStore {
 
   remove(id: string): void {
     this.habitList.update((habits) => habits.filter((habit) => habit.id !== id));
+    this.save();
+  }
+
+  isDoneToday(habit: Habit): boolean {
+    return habit.completedDates.includes(this.today());
+  }
+
+  setDoneToday(id: string, isDone: boolean): void {
+    if (!this.habitList().some((habit) => habit.id === id)) {
+      return;
+    }
+    const today = this.today();
+    this.habitList.update((habits) =>
+      habits.map((habit) => {
+        if (habit.id !== id) {
+          return habit;
+        }
+        const others = habit.completedDates.filter((date) => date !== today);
+        return { ...habit, completedDates: isDone ? [...others, today] : others };
+      }),
+    );
     this.save();
   }
 
