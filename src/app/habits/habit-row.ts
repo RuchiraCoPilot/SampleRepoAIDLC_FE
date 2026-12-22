@@ -19,6 +19,8 @@ import { Habit } from './habit';
 })
 export class HabitRow {
   readonly habit = input.required<Habit>();
+  readonly isDone = input.required<boolean>();
+  readonly doneChange = output<boolean>();
   readonly deleteConfirmed = output<void>();
   protected readonly isConfirming = signal(false);
 
