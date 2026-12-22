@@ -10,9 +10,9 @@
 
 **Spec:** `docs/specs/TASK-4-habit-streaks-design.md` (approved at commit `ac3e7732bc51a63f7c0ed372c3911a300bc19f2c`)
 
-## Prerequisite: TASK-3 must be on this branch before any code
+## Prerequisite: TASK-3 is on this branch (done)
 
-This plan is written against TASK-3's interfaces (`toLocalDateKey`, `localDateKeyToDate`, `isLocalDateKey`, `Habit.completedDates`, saved format version 2 with the version-1 migration, `HabitStore.today` / `isDoneToday` / `setDoneToday`, `HabitRow`'s `isDone` input). At planning time TASK-3 is not on `main` (this ticket's snapshot is `8f89478`), so every file name, signature and existing test quoted below was read from TASK-3's branch `feature/TASK-3-check-off-habits-today` at `b20f32b` (PR #2). Before `/develop`: merge TASK-3 into `main`, then run `/plan TASK-4 --revise` and choose "Merge latest main" at its base check, which also re-checks every task below against the merged code. If TASK-3's code changes in review, the same `--revise` round fixes the affected tasks here (and `/spec TASK-4 --revise` if its interfaces change).
+This plan builds on TASK-3's interfaces (`toLocalDateKey`, `localDateKeyToDate`, `isLocalDateKey`, `Habit.completedDates`, saved format version 2 with the version-1 migration, `HabitStore.today` / `isDoneToday` / `setDoneToday`, `HabitRow`'s `isDone` input). TASK-3 was merged into `main` as `73809d2` (PR #2) and brought onto this branch by the base check ("Merge latest main", merge commit `04642c9`), so this ticket's base is now `73809d2`. Every file name, signature and existing test quoted below was re-read from the merged code on this branch. Where TASK-3's merged code differs from the branch the first draft was written against, the affected tasks were fixed in this round: Task 1 reuses `localDateKeyToDate`, Task 4 names the merged fixtures and test titles (`OLD_HABIT`, the UTC `NOW`, the store spec's existing tests) and the `LegacyHabit` type, and Task 6 places the README sentence after TASK-3's.
 
 ## Global Constraints
 
@@ -80,7 +80,7 @@ it.each([
 ```
 
 - [ ] **Step 2: Run to verify it fails** — `npm test -- --watch=false --include src/app/habits/local-date.spec.ts`. Expected: FAIL, `previousDateKey` is not exported.
-- [ ] **Step 3: Implement `export function previousDateKey(key: string): string` in `local-date.ts`** — split the key into year, month and day numbers, then return `toLocalDateKey(new Date(year, month - 1, day - 1))`. A one-line comment says why: building from parts handles month and year ends, leap days and daylight-saving changes, which `new Date(key)` (UTC) and subtracting 24 hours would not.
+- [ ] **Step 3: Implement `export function previousDateKey(key: string): string` in `local-date.ts`** — reuse `localDateKeyToDate(key)` (same file, local midnight of the key's day) and return `toLocalDateKey(new Date(date.getFullYear(), date.getMonth(), date.getDate() - 1))`, which is the design's `new Date(year, month - 1, day - 1)` without splitting the key a second time. A one-line comment says why: building from parts handles month and year ends, leap days and daylight-saving changes, which `new Date(key)` (UTC) and subtracting 24 hours would not.
 - [ ] **Step 4: Run to verify it passes** — same command. Expected: PASS.
 - [ ] **Step 5: Commit**
 
@@ -343,10 +343,10 @@ git commit -m "feat(habits): count a streak from saved dates"
   - `Habit` gains `streak: HabitStreak` (`habit.ts`, with a one-line doc comment as on the other fields).
   - `STORAGE_VERSION = 3`; `loadHabits(storage: Storage, now: Date): Habit[]` and `saveHabits(storage: Storage, habits: readonly Habit[], now: Date): boolean` keep their signatures. Internally `readStoredData` now also takes `now`, because upgrading version 2 needs today's key.
 
-- [ ] **Step 1: Rewrite `habit-storage.spec.ts` for version 3.** Keep TASK-3's tests that still apply and change these parts (the rest of the file stays as it is):
+- [ ] **Step 1: Update `habit-storage.spec.ts` for version 3.** The merged file already has `OLD_HABIT` (the version-1 shape: id, name, createdAt), `HABIT`, a `stored(overrides)` helper defaulting to `version: 2`, and a UTC `NOW = new Date('2026-12-17T12:00:00.000Z')`. Keep every TASK-3 test that still applies and change these parts (the rest of the file stays as it is; import `EMPTY_STREAK`, `HabitStreak` and `countStreak` from `./streak`). `OLD_HABIT` stays as it is and is the version-1 habit in the snippets below:
 
 ```ts
-const NOW = new Date(2026, 11, 17, 12, 0); // local time, so today's key is 2026-12-17 everywhere
+const NOW = new Date(2026, 11, 17, 12, 0); // replaces the UTC NOW: local time, so today's key is 2026-12-17 everywhere
 const STREAK: HabitStreak = {
   current: 3,
   longest: 5,
@@ -361,7 +361,6 @@ const HABIT: Habit = {
   streak: STREAK,
 };
 const V2_HABIT = { id: 'h1', name: 'Drink water', createdAt: HABIT.createdAt, completedDates: [] as string[] };
-const V1_HABIT = { id: 'h1', name: 'Drink water', createdAt: HABIT.createdAt };
 
 function stored(overrides: object): string {
   return JSON.stringify({ version: 3, lastUsedAt: NOW.toISOString(), habits: [HABIT], ...overrides });
@@ -371,7 +370,7 @@ function withStreak(overrides: object): string {
 }
 ```
 
-  New and changed tests (use the existing `it.each` "treats %s as no habits and warns without the habit names" for every unreadable case, with TASK-3's cases carried over and `stored({ version: 3 })` replaced by `stored({ version: 4 })`):
+  New and changed tests (use the existing `it.each` "treats %s as no habits and warns without the habit names" for every unreadable case, with TASK-3's cases carried over, `stored({ version: 3 })` replaced by `stored({ version: 4 })`, and the case "version 2 without completedDates" renamed "version 3 without completedDates" because `stored(...)` now defaults to version 3; the existing two-habit test "loads version-1 data with an empty completedDates on every habit" is changed into the version-1 test below, keeping its second habit `read`):
 
 ```ts
 it('saves in the documented version-3 format and loads it back', () => {
@@ -436,24 +435,24 @@ it('upgrades a version-2 habit to the exact counted numbers', () => {
 
 it('treats version-2 data without completedDates as unreadable', () => {
   const storage = createMemoryStorage();
-  storage.setItem(STORAGE_KEY, stored({ version: 2, habits: [V1_HABIT] }));
+  storage.setItem(STORAGE_KEY, stored({ version: 2, habits: [OLD_HABIT] }));
   expect(loadHabits(storage, NOW)).toEqual([]);
   expect(console.warn).toHaveBeenCalledOnce();
 });
 
 it('loads version-1 data with empty completedDates and an empty streak on every habit', () => {
   const storage = createMemoryStorage();
-  storage.setItem(STORAGE_KEY, stored({ version: 1, habits: [V1_HABIT] }));
-  expect(loadHabits(storage, NOW)).toEqual([{ ...V1_HABIT, completedDates: [], streak: EMPTY_STREAK }]);
+  storage.setItem(STORAGE_KEY, stored({ version: 1, habits: [OLD_HABIT] }));
+  expect(loadHabits(storage, NOW)).toEqual([{ ...OLD_HABIT, completedDates: [], streak: EMPTY_STREAK }]);
 });
 ```
 
   The expiry tests (365 days kept, older cleared with the key removed, a future `lastUsedAt` not expired, version-1 data older than 365 days still cleared) stay and run against version-3 `stored(...)`; add the same "older than 365 days is cleared" case for version 2.
-- [ ] **Step 2: Fix the fixtures other specs need so the project still compiles** — `habit-store.spec.ts`: add `streak: EMPTY_STREAK` to the two habits saved through `saveHabits` (the "re-saves at start-up" test and the "listed twice" test); in "migrates version-1 data at start-up…" expect `[{ ...old, completedDates: [], streak: EMPTY_STREAK }]`, version `3`, and rename it "… saves it back as version 3". `habit-row.spec.ts`: add `streak: EMPTY_STREAK` to `HABIT`. `habits-page.spec.ts`: add `streak: EMPTY_STREAK` in the `habit(name)` helper. Import `EMPTY_STREAK` from `./streak` in each.
+- [ ] **Step 2: Fix the fixtures other specs need so the project still compiles** — `habit-store.spec.ts`: add `streak: EMPTY_STREAK` to the two habits saved through `saveHabits` (the one in "re-saves at start-up so the 365-day clock restarts" and the `{ ...twice, completedDates: [...] }` one in "unticks fully when today is listed twice in the saved data"); in "migrates version-1 data at start-up and saves it back as version 2" expect `[{ ...old, completedDates: [], streak: EMPTY_STREAK }]`, version `3`, and rename it "… saves it back as version 3". `habit-row.spec.ts`: add `streak: EMPTY_STREAK` to `HABIT`. `habits-page.spec.ts`: add `streak: EMPTY_STREAK` in the `habit(name)` helper. Import `EMPTY_STREAK` from `./streak` in each.
 - [ ] **Step 3: Run to verify it fails** — `npm test -- --watch=false --include src/app/habits/habit-storage.spec.ts`. Expected: FAIL (version 3 not accepted, no upgrade, no `streak`).
 - [ ] **Step 4: Implement the format change.**
   - `habit.ts`: `streak: HabitStreak` on `Habit`.
-  - `habit-storage.ts`: `STORAGE_VERSION = 3`; keep `LEGACY_VERSION = 1` and add `PREVIOUS_VERSION = 2`; add the private guards below; version 3 is accepted when `isStoredData` passes with `isHabit` now also requiring `isHabitStreak(candidate['streak'])`; replace `migrateLegacyData(value)` with `upgradeOlderData(value: unknown, now: Date): StoredData | null`, which accepts a version-1 value (every habit passes `hasHabitFields`; each becomes `{ ...habit, completedDates: [], streak: EMPTY_STREAK }`) or a version-2 value (every habit passes `hasHabitFields` and has a `completedDates` array of date keys; each gets `streak: countStreak(habit.completedDates, toLocalDateKey(now))`), both keeping `lastUsedAt` and requiring it to be a valid date as today, and returns `null` for anything else. `readStoredData(storage: Storage, now: Date)` passes `now` through and `loadHabits` passes its own `now`. Everything else (warning text, expiry, `saveHabits`) is unchanged.
+  - `habit-storage.ts`: `STORAGE_VERSION = 3`; keep `LEGACY_VERSION = 1` and add `PREVIOUS_VERSION = 2`; change `type LegacyHabit = Omit<Habit, 'completedDates'>` to `Omit<Habit, 'completedDates' | 'streak'>` (so `hasHabitFields` still describes only the three fields every version has); move the date-keys check out of `isHabit` into a `hasCompletedDates(value: unknown): boolean` helper used by both `isHabit` and the version-2 upgrade; add the private guards below; version 3 is accepted when `isStoredData` passes with `isHabit` now also requiring `isHabitStreak(candidate['streak'])`; replace `migrateLegacyData(value)` with `upgradeOlderData(value: unknown, now: Date): StoredData | null`, which accepts a version-1 value (every habit passes `hasHabitFields`; each becomes `{ ...habit, completedDates: [], streak: EMPTY_STREAK }`) or a version-2 value (every habit passes `hasHabitFields` and has a `completedDates` array of date keys; each gets `streak: countStreak(habit.completedDates, toLocalDateKey(now))`), both keeping `lastUsedAt` and requiring it to be a valid date as today, and returns `null` for anything else. `readStoredData(storage: Storage, now: Date)` passes `now` through and `loadHabits` passes its own `now`. Everything else (warning text, expiry, `saveHabits`) is unchanged.
 
 ```ts
 function isCount(value: unknown): value is number {
@@ -765,9 +764,9 @@ it('puts the streak line back when the box is unticked', async () => {
   (`rowCheckbox` and `createPage` are the existing file-level helpers of that spec.)
 - [ ] **Step 3: Run to verify they fail** — `npm test -- --watch=false --include src/app/habits/habit-row.spec.ts --include src/app/habits/habits-page.spec.ts`. Expected: FAIL (no `p.text-gray-500`, no streak text).
 - [ ] **Step 4: Implement.**
-  - `habit-row.ts`: a module-level `formatDays(count: number): string` (`1 day`, otherwise `<n> days`) and `protected readonly streakText = computed(() => ...)` built from `this.habit().streak` as `Current streak: ${formatDays(current)} · Longest: ${formatDays(longest)}`.
+  - `habit-row.ts`: add `computed` to the `@angular/core` import, then a module-level `formatDays(count: number): string` (`1 day`, otherwise `<n> days`) and `protected readonly streakText = computed(() => ...)` built from `this.habit().streak` as `Current streak: ${formatDays(current)} · Longest: ${formatDays(longest)}`.
   - `habit-row.html`: wrap the name `<span>` and a new `<p class="text-sm text-gray-500">{{ streakText() }}</p>` in one `<div class="min-w-0">` that replaces the bare `<span>` inside the `flex min-w-0 items-center gap-2` container, so the line sits under the name next to the checkbox. Interpolation only; the checkbox, the name span (with its done classes) and the delete block are unchanged.
-  - `README.md`, "About your data": add the sentence "Each habit's current and longest streak are saved with it, and are deleted together with it."
+  - `README.md`, "About your data": after TASK-3's sentence "Check-offs are saved with each habit, by your device's local date, and are deleted together with it." and before "Nothing is sent to a server.", add the sentence "Each habit's current and longest streak are saved with it, and are deleted together with it."
 - [ ] **Step 5: Run to verify they pass** — same command. Expected: PASS.
 - [ ] **Step 6: Run every check before the PR (ANG-11, ANG-12)** — `npm test -- --watch=false`, `npm run lint`, `npm run build`, `npx prettier --check .`. Expected: all pass. Fix formatting with `npx prettier --write src README.md` if needed, then re-run.
 - [ ] **Step 7: Commit**
@@ -782,4 +781,5 @@ git commit -m "feat(habits): show each habit's current and longest streak"
 
 - **Spec coverage:** behaviour section (line wording, singular, instant update, exact undo, lapse, future date, upgrade, delete) → Tasks 2, 3, 5, 6; Interfaces (format, `previousDateKey`, `streak.ts`, `Habit`, `HabitStore`, `HabitRow`, `HabitsPage` unchanged) → Tasks 1–6; Testing section's per-file lists → the tests above; AC1–AC7 → Tasks 3 (counting, boundaries), 5 (tick, multi-day), 6 (display); README → Task 6; checks before a PR → Task 6 Step 6.
 - **Type consistency:** `StreakSnapshot`, `HabitStreak`, `EMPTY_STREAK`, `checkToday`, `uncheckToday`, `refreshForToday`, `countStreak`, `previousDateKey` are used with the same names and parameter order everywhere.
-- **No design impact found:** the design needed no amendment while planning. A stale `beforeLast` on a streak whose last tick is yesterday is harmless, because `uncheckToday` only reads it when `lastDate` is today, and every tick replaces it.
+- **Base merge (TASK-3, `73809d2`) and design impact:** every interface the design builds on exists in the merged code with the names and signatures the design uses (`toLocalDateKey`, `Habit.completedDates`, version-2 format with the version-1 migration, `HabitStore.today` / `isDoneToday` / `setDoneToday`, `HabitRow`'s `isDone` input). No design impact: the design needed no amendment. Only plan details were fixed against the merged code (listed in the Prerequisite section above).
+- **Plan note:** a stale `beforeLast` on a streak whose last tick is yesterday is harmless, because `uncheckToday` only reads it when `lastDate` is today, and every tick replaces it.
