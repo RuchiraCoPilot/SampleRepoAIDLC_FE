@@ -1,0 +1,79 @@
+<main class="mx-auto flex max-w-xl flex-col gap-4 p-6">
+  <h1 class="text-2xl font-bold">Calendar</h1>
+  @if (store.habits().length === 0) {
+    <p>
+      Nothing to show yet. Add a habit on the
+      <a routerLink="/" class="underline">Habits page</a> to see your calendar.
+    </p>
+  } @else {
+    <p>Last 12 weeks</p>
+    <div class="flex items-center gap-2">
+      <label for="heatmap-habit">Show</label>
+      <select
+        #picker
+        id="heatmap-habit"
+        class="rounded border border-gray-400 px-2 py-1"
+        (change)="selectedHabitId.set(picker.value)"
+      >
+        <option value="">All habits</option>
+        @for (habit of store.habits(); track habit.id) {
+          <option [value]="habit.id">{{ habit.name }}</option>
+        }
+      </select>
+    </div>
+    <!-- The grid itself is not a Tab stop: its day cells are (roving tabindex), and key events bubble up to here. -->
+    <!-- eslint-disable-next-line @angular-eslint/template/interactive-supports-focus -->
+    <table
+      role="grid"
+      aria-label="Habit calendar, last 12 weeks"
+      class="border-separate border-spacing-1"
+      (mouseleave)="hoveredDate.set(null)"
+      (keydown)="onKeydown($event)"
+    >
+      <tbody>
+        @for (row of rows(); track $index) {
+          <tr>
+            <th
+              scope="row"
+              aria-hidden="true"
+              class="pr-1 text-left text-xs font-normal text-gray-500"
+            >
+              {{ row.weekdayLabel }}
+            </th>
+            @for (cell of row.cells; track $index) {
+              @if (cell === null) {
+                <td></td>
+              } @else {
+                <td
+                  #dayCell
+                  role="gridcell"
+                  class="size-4 rounded-sm focus:outline-2 focus:outline-offset-2 focus:outline-blue-700"
+                  [class]="cellClasses(cell)"
+                  [attr.data-date]="cell.date"
+                  [attr.data-level]="cell.level"
+                  [attr.aria-label]="cell.label"
+                  [attr.tabindex]="cell.date === focusedDate() ? 0 : -1"
+                  (focus)="focusedDate.set(cell.date)"
+                  (mouseenter)="hoveredDate.set(cell.date)"
+                ></td>
+              }
+            }
+          </tr>
+        }
+      </tbody>
+    </table>
+    <p>{{ details() }}</p>
+    <ul class="flex flex-wrap gap-4 text-sm">
+      @for (item of legend(); track item.level) {
+        <li class="flex items-center gap-1">
+          <span
+            aria-hidden="true"
+            class="size-4 rounded-sm"
+            [class]="shadeClasses[item.level]"
+          ></span>
+          {{ item.text }}
+        </li>
+      }
+    </ul>
+  }
+</main>

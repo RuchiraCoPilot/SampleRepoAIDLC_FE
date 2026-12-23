@@ -24,3 +24,9 @@ export function previousDateKey(key: string): string {
   const date = localDateKeyToDate(key);
   return toLocalDateKey(new Date(date.getFullYear(), date.getMonth(), date.getDate() - 1));
 }
+
+/** The key `days` days after `key` (negative for before). Built from parts for the same reason as previousDateKey. */
+export function shiftDateKey(key: string, days: number): string {
+  const date = localDateKeyToDate(key);
+  return toLocalDateKey(new Date(date.getFullYear(), date.getMonth(), date.getDate() + days));
+}

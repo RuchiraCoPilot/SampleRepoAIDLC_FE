@@ -1,21 +1,94 @@
 import { TestBed } from '@angular/core/testing';
+import { provideRouter, Router } from '@angular/router';
 import { App } from './app';
-import { HABIT_STORAGE } from './habits/habit-store';
+import { routes } from './app.routes';
+import { Habit } from './habits/habit';
+import { HABIT_STORAGE, HabitStore } from './habits/habit-store';
+import { saveHabits } from './habits/habit-storage';
+import { EMPTY_STREAK } from './habits/streak';
 import { createMemoryStorage } from './habits/testing/memory-storage';
 
-describe('App', () => {
-  beforeEach(async () => {
-    await TestBed.configureTestingModule({
-      imports: [App],
-      providers: [{ provide: HABIT_STORAGE, useValue: createMemoryStorage() }],
-    }).compileComponents();
+async function createApp(path: string, habits: Habit[] = []) {
+  const storage = createMemoryStorage();
+  if (habits.length > 0) {
+    saveHabits(storage, habits, new Date());
+  }
+  TestBed.configureTestingModule({
+    imports: [App],
+    providers: [provideRouter(routes), { provide: HABIT_STORAGE, useValue: storage }],
   });
+  const fixture = TestBed.createComponent(App);
+  await TestBed.inject(Router).navigateByUrl(path);
+  await fixture.whenStable();
+  return fixture;
+}
 
-  it('shows the habits page', async () => {
-    const fixture = TestBed.createComponent(App);
-    await fixture.whenStable();
+function read(): Habit {
+  return {
+    id: 'Read',
+    name: 'Read',
+    createdAt: new Date().toISOString(),
+    completedDates: [],
+    streak: EMPTY_STREAK,
+  };
+}
+
+describe('App', () => {
+  it('shows the habits page at /', async () => {
+    const fixture = await createApp('/');
     const compiled = fixture.nativeElement as HTMLElement;
     expect(compiled.querySelector('app-habits-page')).not.toBeNull();
     expect(compiled.querySelector('h1')?.textContent).toContain('Habits');
+    expect(compiled.querySelector('app-heatmap-page')).toBeNull();
+    expect(document.title).toBe('Habits');
+  });
+
+  it('shows the calendar page at /calendar', async () => {
+    const fixture = await createApp('/calendar');
+    const compiled = fixture.nativeElement as HTMLElement;
+    expect(compiled.querySelector('app-heatmap-page')).not.toBeNull();
+    expect(compiled.querySelector('h1')?.textContent).toContain('Calendar');
+    expect(document.title).toBe('Calendar');
+  });
+
+  it('sends an unknown address to the habits page', async () => {
+    const fixture = await createApp('/nowhere');
+    expect((fixture.nativeElement as HTMLElement).querySelector('app-habits-page')).not.toBeNull();
+    expect(TestBed.inject(Router).url).toBe('/');
+  });
+
+  it('marks the current page in the nav', async () => {
+    const onHabits = await createApp('/');
+    const links = Array.from(
+      (onHabits.nativeElement as HTMLElement).querySelectorAll('nav[aria-label="Main"] a'),
+    );
+    expect(links.map((link) => link.textContent?.trim())).toEqual(['Habits', 'Calendar']);
+    expect(links[0].getAttribute('aria-current')).toBe('page');
+    expect(links[1].hasAttribute('aria-current')).toBe(false);
+    expect(links[0].classList).toContain('font-bold');
+    expect(links[0].classList).toContain('underline');
+    expect(links[1].classList).not.toContain('font-bold');
+
+    TestBed.resetTestingModule();
+    const onCalendar = await createApp('/calendar');
+    const calendarLinks = Array.from(
+      (onCalendar.nativeElement as HTMLElement).querySelectorAll('nav[aria-label="Main"] a'),
+    );
+    expect(calendarLinks[0].hasAttribute('aria-current')).toBe(false);
+    expect(calendarLinks[1].getAttribute('aria-current')).toBe('page');
+    expect(calendarLinks[1].classList).toContain('font-bold');
+    expect(calendarLinks[1].classList).toContain('underline');
+  });
+
+  it('shows a habit checked off on the habits page on the calendar', async () => {
+    const fixture = await createApp('/', [read()]);
+    const compiled = fixture.nativeElement as HTMLElement;
+    compiled.querySelector<HTMLInputElement>('input[type="checkbox"]')?.click();
+    await fixture.whenStable();
+    const links = Array.from(compiled.querySelectorAll<HTMLElement>('nav a'));
+    links.find((link) => link.textContent?.trim() === 'Calendar')?.click();
+    await fixture.whenStable();
+    const today = TestBed.inject(HabitStore).today();
+    expect(compiled.querySelector(`[data-date="${today}"]`)?.getAttribute('data-level')).toBe('3');
   });
 });
