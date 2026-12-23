@@ -1,6 +1,6 @@
 # Habit Tracker
 
-A small Angular app where you add, see and delete the daily habits you track, and tick off the ones you did today. Habits are saved in your browser.
+A small Angular app where you add, see and delete the daily habits you track, and tick off the ones you did today. Habits are saved in your browser. The Calendar page shows the last 12 weeks as a heatmap, for all your habits together or for one habit you pick.
 
 ## Prerequisites
 
@@ -31,4 +31,4 @@ npm run build          # production build into dist/
 
 ## About your data
 
-Habits are saved only in your browser's localStorage. They are cleared after 365 days without opening the app (each visit restarts the count), and clearing your browser data removes them at once. Check-offs are saved with each habit, by your device's local date, and are deleted together with it. Each habit's current and longest streak are saved with it, and are deleted together with it. Nothing is sent to a server.
+Habits are saved only in your browser's localStorage. They are cleared after 365 days without opening the app (each visit restarts the count), and clearing your browser data removes them at once. Check-offs are saved with each habit, by your device's local date, and are deleted together with it. Each habit's current and longest streak are saved with it, and are deleted together with it. Nothing is sent to a server. The Calendar page only reads the check-offs already saved with each habit and stores nothing new.
