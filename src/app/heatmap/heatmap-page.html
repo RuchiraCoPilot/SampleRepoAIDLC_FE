@@ -1,79 +1,115 @@
-<main class="mx-auto flex max-w-xl flex-col gap-4 p-6">
-  <h1 class="text-2xl font-bold">Calendar</h1>
+<main class="mx-auto flex max-w-xl flex-col gap-4 px-4 py-6 sm:px-6">
+  <h1 class="text-2xl font-extrabold">Calendar</h1>
   @if (store.habits().length === 0) {
-    <p>
-      Nothing to show yet. Add a habit on the
-      <a routerLink="/" class="underline">Habits page</a> to see your calendar.
-    </p>
+    <app-card>
+      <div class="flex flex-col items-center gap-3 py-4 text-center">
+        <app-icon name="calendar" class="size-10 text-accent" />
+        <h2 class="text-xl font-bold">Nothing to show yet</h2>
+        <p class="text-muted">
+          Add a habit on the <a routerLink="/" class="text-accent underline">Habits page</a> to see
+          your calendar.
+        </p>
+        <a routerLink="/" class="rounded-full bg-accent px-5 py-2 font-bold text-on-accent"
+          >Go to Habits</a
+        >
+      </div>
+    </app-card>
   } @else {
-    <p>Last 12 weeks</p>
-    <div class="flex items-center gap-2">
-      <label for="heatmap-habit">Show</label>
-      <select
-        #picker
-        id="heatmap-habit"
-        class="rounded border border-gray-400 px-2 py-1"
-        (change)="selectedHabitId.set(picker.value)"
-      >
-        <option value="">All habits</option>
-        @for (habit of store.habits(); track habit.id) {
-          <option [value]="habit.id">{{ habit.name }}</option>
-        }
-      </select>
-    </div>
-    <!-- The grid itself is not a Tab stop: its day cells are (roving tabindex), and key events bubble up to here. -->
-    <!-- eslint-disable-next-line @angular-eslint/template/interactive-supports-focus -->
-    <table
-      role="grid"
-      aria-label="Habit calendar, last 12 weeks"
-      class="border-separate border-spacing-1"
-      (mouseleave)="hoveredDate.set(null)"
-      (keydown)="onKeydown($event)"
-    >
-      <tbody>
-        @for (row of rows(); track $index) {
-          <tr>
-            <th
-              scope="row"
-              aria-hidden="true"
-              class="pr-1 text-left text-xs font-normal text-gray-500"
+    <app-card>
+      <div class="flex flex-col gap-4">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <p class="font-medium">Last 12 weeks</p>
+          <div class="flex items-center gap-2">
+            <label for="heatmap-habit">Show</label>
+            <select
+              #picker
+              id="heatmap-habit"
+              class="rounded-xl border border-line bg-card px-2 py-1"
+              (change)="selectedHabitId.set(picker.value)"
             >
-              {{ row.weekdayLabel }}
-            </th>
-            @for (cell of row.cells; track $index) {
-              @if (cell === null) {
-                <td></td>
-              } @else {
-                <td
-                  #dayCell
-                  role="gridcell"
-                  class="size-4 rounded-sm focus:outline-2 focus:outline-offset-2 focus:outline-blue-700"
-                  [class]="cellClasses(cell)"
-                  [attr.data-date]="cell.date"
-                  [attr.data-level]="cell.level"
-                  [attr.aria-label]="cell.label"
-                  [attr.tabindex]="cell.date === focusedDate() ? 0 : -1"
-                  (focus)="focusedDate.set(cell.date)"
-                  (mouseenter)="hoveredDate.set(cell.date)"
-                ></td>
+              <option value="">All habits</option>
+              @for (habit of store.habits(); track habit.id) {
+                <option [value]="habit.id">{{ habit.name }}</option>
               }
-            }
-          </tr>
-        }
-      </tbody>
-    </table>
-    <p>{{ details() }}</p>
-    <ul class="flex flex-wrap gap-4 text-sm">
-      @for (item of legend(); track item.level) {
-        <li class="flex items-center gap-1">
-          <span
-            aria-hidden="true"
-            class="size-4 rounded-sm"
-            [class]="shadeClasses[item.level]"
-          ></span>
-          {{ item.text }}
-        </li>
-      }
-    </ul>
+            </select>
+          </div>
+        </div>
+        <div class="mx-auto w-fit">
+          <!-- The grid itself is not a Tab stop: its day cells are (roving tabindex), and key events bubble up to here. -->
+          <!-- eslint-disable-next-line @angular-eslint/template/interactive-supports-focus -->
+          <table
+            role="grid"
+            aria-label="Habit calendar, last 12 weeks"
+            class="border-separate border-spacing-[3px] sm:border-spacing-1"
+            (mouseleave)="hoveredDate.set(null)"
+            (keydown)="onKeydown($event)"
+          >
+            <thead aria-hidden="true">
+              <tr>
+                <td></td>
+                @for (label of monthLabels(); track $index) {
+                  <th
+                    scope="col"
+                    [attr.colspan]="label.span"
+                    class="text-left text-xs font-normal text-muted"
+                  >
+                    {{ label.text }}
+                  </th>
+                }
+              </tr>
+            </thead>
+            <tbody>
+              @for (row of rows(); track $index) {
+                <tr>
+                  <th
+                    scope="row"
+                    aria-hidden="true"
+                    class="pr-1 text-left text-xs font-normal text-muted"
+                  >
+                    {{ row.weekdayLabel }}
+                  </th>
+                  @for (cell of row.cells; track $index) {
+                    @if (cell === null) {
+                      <td></td>
+                    } @else {
+                      <td
+                        #dayCell
+                        role="gridcell"
+                        class="size-3.5 rounded-sm focus:outline-2 focus:outline-offset-2 focus:outline-accent sm:size-4"
+                        [class]="cellClasses(cell)"
+                        [attr.data-date]="cell.date"
+                        [attr.data-level]="cell.level"
+                        [attr.aria-label]="cell.label"
+                        [attr.tabindex]="cell.date === focusedDate() ? 0 : -1"
+                        (focus)="focusedDate.set(cell.date)"
+                        (mouseenter)="hoveredDate.set(cell.date)"
+                      ></td>
+                    }
+                  }
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+        <p id="heatmap-details" class="text-sm">{{ details() }}</p>
+        <ul class="flex flex-wrap gap-4 text-sm">
+          @for (item of legend(); track item.level) {
+            <li class="flex items-center gap-1">
+              <span
+                aria-hidden="true"
+                class="size-4 rounded-sm"
+                [class]="shadeClasses[item.level]"
+              ></span>
+              {{ item.text }}
+            </li>
+          }
+        </ul>
+        <div id="heatmap-summary" class="flex flex-col gap-1 text-sm">
+          @for (line of summaryLines(); track $index) {
+            <p>{{ line }}</p>
+          }
+        </div>
+      </div>
+    </app-card>
   }
 </main>

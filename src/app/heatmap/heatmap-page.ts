@@ -12,24 +12,37 @@ import { RouterLink } from '@angular/router';
 import { Habit } from '../habits/habit';
 import { HabitStore } from '../habits/habit-store';
 import { localDateKeyToDate, shiftDateKey } from '../habits/local-date';
+import { Card } from '../shared/card';
+import { Icon } from '../shared/icon';
 import {
+  buildHeatmapDays,
   buildHeatmapRows,
+  buildMonthLabels,
   countDoneOn,
   HEATMAP_DAYS,
   HeatLevel,
   levelForCount,
 } from './heatmap-grid';
-import { describeCount, describeHabitDay } from './heatmap-labels';
+import {
+  describeActiveDays,
+  describeBestDay,
+  describeCount,
+  describeDaysDone,
+  describeHabitDay,
+  NO_DAYS_DONE_TEXT,
+} from './heatmap-labels';
+import { summarizeHeatmap } from './heatmap-summary';
 
 const SHADE_CLASSES: Readonly<Record<HeatLevel, string>> = {
-  0: 'bg-gray-200',
-  1: 'bg-green-200',
-  2: 'bg-green-400',
-  3: 'bg-green-700',
+  0: 'bg-heat-0',
+  1: 'bg-heat-1',
+  2: 'bg-heat-2',
+  3: 'bg-heat-3',
 };
 const WEEKDAY_LABELS = ['Mon', '', 'Wed', '', 'Fri', '', ''];
 const LONG_DATE_FORMAT = 'EEEE, MMMM d, y';
 const SHORT_DATE_FORMAT = 'EEE, MMM d, y';
+const SUMMARY_DATE_FORMAT = 'EEE, MMM d';
 /** Up and down move a day, left and right a week. */
 const ARROW_OFFSETS: Readonly<Record<string, number>> = {
   ArrowUp: -1,
@@ -38,7 +51,7 @@ const ARROW_OFFSETS: Readonly<Record<string, number>> = {
   ArrowRight: 7,
 };
 const LOCALE = 'en-US';
-const TODAY_RING_CLASSES = 'ring-2 ring-gray-900';
+const TODAY_RING_CLASSES = 'ring-2 ring-ink';
 
 export interface HeatmapCell {
   date: string;
@@ -60,7 +73,7 @@ interface LegendItem {
 @Component({
   selector: 'app-heatmap-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink],
+  imports: [RouterLink, Card, Icon],
   templateUrl: './heatmap-page.html',
 })
 export class HeatmapPage {
@@ -79,6 +92,34 @@ export class HeatmapPage {
       cells: row.map((date) => (date === null ? null : this.buildCell(date))),
     })),
   );
+
+  protected readonly monthLabels = computed(() =>
+    buildMonthLabels(buildHeatmapRows(this.store.today())),
+  );
+
+  private readonly habitsInView = computed<readonly Habit[]>(() => {
+    const habit = this.selectedHabit();
+    return habit === null ? this.store.habits() : [habit];
+  });
+
+  private readonly summary = computed(() =>
+    summarizeHeatmap(buildHeatmapDays(this.store.today()), this.habitsInView()),
+  );
+
+  protected readonly summaryLines = computed<string[]>(() => {
+    const { activeDays, bestDay } = this.summary();
+    if (bestDay === null) {
+      return [NO_DAYS_DONE_TEXT];
+    }
+    if (this.selectedHabit() !== null) {
+      return [describeDaysDone(activeDays, HEATMAP_DAYS)];
+    }
+    const day = formatDate(localDateKeyToDate(bestDay.date), SUMMARY_DATE_FORMAT, LOCALE);
+    return [
+      describeActiveDays(activeDays, HEATMAP_DAYS),
+      describeBestDay(day, bestDay.done, this.store.habits().length),
+    ];
+  });
 
   protected readonly legend = computed<LegendItem[]>(() =>
     this.selectedHabit() === null
