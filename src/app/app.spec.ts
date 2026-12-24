@@ -34,6 +34,8 @@ function read(): Habit {
 }
 
 describe('App', () => {
+  afterEach(() => document.documentElement.removeAttribute('data-theme'));
+
   it('shows the habits page at /', async () => {
     const fixture = await createApp('/');
     const compiled = fixture.nativeElement as HTMLElement;
@@ -66,8 +68,9 @@ describe('App', () => {
     expect(links[0].getAttribute('aria-current')).toBe('page');
     expect(links[1].hasAttribute('aria-current')).toBe(false);
     expect(links[0].classList).toContain('font-bold');
-    expect(links[0].classList).toContain('underline');
+    expect(links[0].classList).toContain('bg-accent');
     expect(links[1].classList).not.toContain('font-bold');
+    expect(links[1].classList).not.toContain('bg-accent');
 
     TestBed.resetTestingModule();
     const onCalendar = await createApp('/calendar');
@@ -77,7 +80,26 @@ describe('App', () => {
     expect(calendarLinks[0].hasAttribute('aria-current')).toBe(false);
     expect(calendarLinks[1].getAttribute('aria-current')).toBe('page');
     expect(calendarLinks[1].classList).toContain('font-bold');
-    expect(calendarLinks[1].classList).toContain('underline');
+    expect(calendarLinks[1].classList).toContain('bg-accent');
+  });
+
+  it('shows the app name and the light/dark button on both pages (AC1)', async () => {
+    for (const path of ['/', '/calendar']) {
+      TestBed.resetTestingModule();
+      const compiled = (await createApp(path)).nativeElement as HTMLElement;
+      expect(compiled.querySelector('header')?.textContent).toContain('Habit Tracker');
+      expect(compiled.querySelector('header button[aria-label="Dark mode"]')).not.toBeNull();
+      expect(compiled.querySelectorAll('h1')).toHaveLength(1);
+    }
+  });
+
+  it('keeps the header in name, nav, switch order for the keyboard', async () => {
+    const header = (await createApp('/')).nativeElement.querySelector('header') as HTMLElement;
+    const order = Array.from(header.querySelectorAll('span, nav, app-theme-toggle')).map(
+      (element) => element.tagName.toLowerCase(),
+    );
+    expect(order.indexOf('nav')).toBeGreaterThan(order.indexOf('span'));
+    expect(order.indexOf('app-theme-toggle')).toBeGreaterThan(order.indexOf('nav'));
   });
 
   it('shows a habit checked off on the habits page on the calendar', async () => {

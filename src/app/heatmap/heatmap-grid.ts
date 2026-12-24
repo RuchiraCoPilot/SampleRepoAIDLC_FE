@@ -44,3 +44,50 @@ export function levelForCount(done: number, total: number): HeatLevel {
   }
   return done * 2 > total ? 2 : 1;
 }
+
+export interface MonthLabel {
+  text: string;
+  span: number;
+}
+
+const MONTH_NAMES = [
+  'Jan',
+  'Feb',
+  'Mar',
+  'Apr',
+  'May',
+  'Jun',
+  'Jul',
+  'Aug',
+  'Sep',
+  'Oct',
+  'Nov',
+  'Dec',
+];
+
+function monthOfKey(key: string): number {
+  return Number(key.slice(5, 7)) - 1;
+}
+
+/**
+ * One label per month along the top of the grid: it sits over the column holding that month's 1st
+ * and spans until the next month starts. A first label that spans a single column is left blank.
+ */
+export function buildMonthLabels(rows: (string | null)[][]): MonthLabel[] {
+  const columns = rows[0]?.length ?? 0;
+  const starts: { column: number; month: number }[] = [];
+  for (let column = 0; column < columns; column++) {
+    const keys = rows.map((row) => row[column]).filter((key): key is string => key !== null);
+    const first = keys.find((key) => key.endsWith('-01'));
+    if (first !== undefined) {
+      starts.push({ column, month: monthOfKey(first) });
+    } else if (column === 0 && keys.length > 0) {
+      starts.push({ column, month: monthOfKey(keys[0]) });
+    }
+  }
+  return starts.map((start, index) => {
+    const end = starts[index + 1]?.column ?? columns;
+    const span = end - start.column;
+    return { text: index === 0 && span < 2 ? '' : MONTH_NAMES[start.month], span };
+  });
+}

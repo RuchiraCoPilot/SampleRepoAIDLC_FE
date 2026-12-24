@@ -8,15 +8,18 @@ import {
   Injector,
   viewChild,
 } from '@angular/core';
+import { Card } from '../shared/card';
+import { Icon } from '../shared/icon';
 import { AddHabitForm } from './add-habit-form';
 import { HabitRow } from './habit-row';
 import { HabitStore } from './habit-store';
 import { localDateKeyToDate } from './local-date';
+import { TodayProgressCard } from './today-progress-card';
 
 @Component({
   selector: 'app-habits-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [AddHabitForm, HabitRow, DatePipe],
+  imports: [AddHabitForm, HabitRow, DatePipe, Card, Icon, TodayProgressCard],
   templateUrl: './habits-page.html',
 })
 export class HabitsPage {

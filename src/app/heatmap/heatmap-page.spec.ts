@@ -81,7 +81,7 @@ function activeDate(): string | null | undefined {
 }
 
 function detailsLine(fixture: ComponentFixture<HeatmapPage>): string {
-  return root(fixture).querySelector('table + p')?.textContent?.trim() ?? '';
+  return root(fixture).querySelector('#heatmap-details')?.textContent?.trim() ?? '';
 }
 
 function threeOfFour(): Habit[] {
@@ -112,10 +112,10 @@ describe('HeatmapPage', () => {
     expect([...dates].sort().at(-1)).toBe('2026-12-22');
     const ringed = cells(fixture).filter((cell) => cell.classList.contains('ring-2'));
     expect(ringed).toEqual([cellOn(fixture, '2026-12-22')]);
-    for (const row of Array.from(root(fixture).querySelectorAll('tr'))) {
+    for (const row of Array.from(root(fixture).querySelectorAll('tbody tr'))) {
       expect(row.querySelectorAll('td')).toHaveLength(13);
     }
-    expect(texts(root(fixture).querySelectorAll('th'))).toEqual([
+    expect(texts(root(fixture).querySelectorAll('tbody th'))).toEqual([
       'Mon',
       '',
       'Wed',
@@ -202,14 +202,14 @@ describe('HeatmapPage', () => {
     expect(cellOn(fixture, '2026-12-22').dataset['level']).toBe('1');
   });
 
-  it('shows an empty state with a link to Habits when there are no habits', async () => {
+  it('shows a friendly empty state with a link and a button to Habits (AC5)', async () => {
     const { fixture } = await createPage([]);
-    expect(root(fixture).textContent).toContain(
-      'Nothing to show yet. Add a habit on the Habits page to see your calendar.',
-    );
-    const link = root(fixture).querySelector('a');
-    expect(link?.textContent?.trim()).toBe('Habits page');
-    expect(link?.getAttribute('href')).toBe('/');
+    const text = root(fixture).textContent ?? '';
+    expect(text).toContain('Nothing to show yet');
+    expect(text).toContain('Add a habit on the Habits page to see your calendar.');
+    const links = Array.from(root(fixture).querySelectorAll('a'));
+    expect(links.map((link) => link.textContent?.trim())).toEqual(['Habits page', 'Go to Habits']);
+    expect(links.every((link) => link.getAttribute('href') === '/')).toBe(true);
     expect(root(fixture).querySelector('h1')?.textContent).toContain('Calendar');
     expect(root(fixture).querySelector('table')).toBeNull();
     expect(root(fixture).querySelector('select')).toBeNull();
@@ -219,7 +219,7 @@ describe('HeatmapPage', () => {
   it('shows the empty state for unreadable saved data', async () => {
     vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     const { fixture } = await createPage([], (storage) => storage.setItem(STORAGE_KEY, 'not json'));
-    expect(root(fixture).textContent).toContain('Nothing to show yet.');
+    expect(root(fixture).textContent).toContain('Nothing to show yet');
     expect(root(fixture).querySelector('table')).toBeNull();
   });
 
@@ -240,6 +240,65 @@ describe('HeatmapPage', () => {
     );
     expect(cellOn(fixture, '2026-12-20').getAttribute('aria-label')).toMatch(/<b>Read<\/b> done$/);
     expect(root(fixture).querySelector('table b')).toBeNull();
+  });
+
+  describe('look and summary', () => {
+    it('centres the grid in a fit-content wrapper inside one card (AC6)', async () => {
+      const { fixture } = await createPage(fourHabits());
+      const wrapper = root(fixture).querySelector('table')?.parentElement as HTMLElement;
+      expect(wrapper.classList).toContain('mx-auto');
+      expect(wrapper.classList).toContain('w-fit');
+      expect(root(fixture).querySelectorAll('app-card')).toHaveLength(1);
+    });
+
+    it('labels the months above the grid and the labels span the 13 columns (AC6)', async () => {
+      const { fixture } = await createPage(fourHabits());
+      const labels = Array.from(root(fixture).querySelectorAll('thead th'));
+      expect(texts(labels)).toEqual(['Oct', 'Nov', 'Dec']);
+      const spans = labels.map((label) => Number(label.getAttribute('colspan')));
+      expect(spans).toEqual([4, 5, 4]);
+      expect(spans.reduce((sum, span) => sum + span, 0)).toBe(13);
+      expect(root(fixture).querySelector('thead')?.getAttribute('aria-hidden')).toBe('true');
+    });
+
+    it('summarises days with a habit done and the best day for all habits (AC6)', async () => {
+      const { fixture } = await createPage(fourHabits());
+      expect(texts(root(fixture).querySelectorAll('#heatmap-summary p'))).toEqual([
+        'Days with a habit done: 4 of 84',
+        'Best day: Sun, Dec 20 (4 of 4)',
+      ]);
+      expect(root(fixture).querySelector('#heatmap-summary')?.closest('[aria-live]')).toBeNull();
+    });
+
+    it('summarises the days done for one picked habit', async () => {
+      const { fixture } = await createPage(fourHabits());
+      await choose(fixture, 'Run');
+      expect(texts(root(fixture).querySelectorAll('#heatmap-summary p'))).toEqual([
+        'Days done: 3 of 84',
+      ]);
+    });
+
+    it('says none are done yet when nothing was completed', async () => {
+      const { fixture } = await createPage([habit('Read', [])]);
+      expect(texts(root(fixture).querySelectorAll('#heatmap-summary p'))).toEqual([
+        'No habits done in the last 12 weeks yet.',
+      ]);
+    });
+
+    it('picks the latest day when two days tie for best', async () => {
+      const { fixture } = await createPage([habit('Read', ['2026-12-10', '2026-12-18'])]);
+      await choose(fixture, '');
+      expect(texts(root(fixture).querySelectorAll('#heatmap-summary p'))[1]).toBe(
+        'Best day: Fri, Dec 18 (1 of 1)',
+      );
+    });
+
+    it('uses the theme tokens for the shades and the today ring', async () => {
+      const { fixture } = await createPage(fourHabits());
+      expect(cellOn(fixture, '2026-12-20').classList).toContain('bg-heat-3');
+      expect(cellOn(fixture, '2026-12-16').classList).toContain('bg-heat-0');
+      expect(cellOn(fixture, '2026-12-22').classList).toContain('ring-ink');
+    });
   });
 
   describe('details line', () => {
@@ -278,7 +337,7 @@ describe('HeatmapPage', () => {
     it('shows a habit name containing HTML as plain text', async () => {
       const { fixture } = await createPage([habit('<b>Read</b>', [])]);
       await choose(fixture, '<b>Read</b>');
-      const line = root(fixture).querySelector('table + p') as HTMLElement;
+      const line = root(fixture).querySelector('#heatmap-details') as HTMLElement;
       expect(line.textContent).toContain('<b>Read</b>');
       expect(line.querySelector('b')).toBeNull();
     });

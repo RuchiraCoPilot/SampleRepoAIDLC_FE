@@ -27,6 +27,14 @@ function button(fixture: ComponentFixture<HabitRow>, label: string): HTMLButtonE
   return buttons.find((candidate) => candidate.textContent?.trim() === label);
 }
 
+function deleteButton(fixture: ComponentFixture<HabitRow>): HTMLButtonElement | null {
+  return fixture.nativeElement.querySelector('button[aria-label="Delete Drink water"]');
+}
+
+function card(fixture: ComponentFixture<HabitRow>): HTMLElement {
+  return fixture.nativeElement.querySelector('[data-testid="habit-card"]');
+}
+
 function checkbox(fixture: ComponentFixture<HabitRow>): HTMLInputElement {
   return fixture.nativeElement.querySelector('input[type="checkbox"]');
 }
@@ -57,36 +65,44 @@ describe('HabitRow', () => {
     expect(emitted).toHaveBeenNthCalledWith(2, false);
   });
 
-  it('greys the name with a line through it only when done', async () => {
-    const notDone = nameElement(await createRow());
-    expect(notDone.classList.contains('line-through')).toBe(false);
-    const done = nameElement(await createRow(HABIT, true));
-    expect(done.classList.contains('line-through')).toBe(true);
-    expect(done.classList.contains('text-gray-500')).toBe(true);
+  it('shows a done card with a Done chip, a struck-through muted name and a tick (AC3)', async () => {
+    const notDone = await createRow();
+    expect(nameElement(notDone).classList.contains('line-through')).toBe(false);
+    expect(notDone.nativeElement.textContent).not.toContain('Done');
+    expect(card(notDone).classList).toContain('bg-card');
+
+    const done = await createRow(HABIT, true);
+    expect(nameElement(done).classList.contains('line-through')).toBe(true);
+    expect(nameElement(done).classList.contains('text-muted')).toBe(true);
+    expect(done.nativeElement.textContent).toContain('Done');
+    expect(card(done).classList).toContain('bg-accent-soft');
+    // the tick overlay is always there; a done row also has the check icon inside its Done chip
+    expect(notDone.nativeElement.querySelectorAll('app-icon[name="check"]')).toHaveLength(1);
+    expect(done.nativeElement.querySelectorAll('app-icon[name="check"]')).toHaveLength(2);
   });
 
-  it('shows the name and a Delete button, with no prompt', async () => {
+  it('shows the name and a bin button labelled Delete <name>, with no prompt', async () => {
     const fixture = await createRow();
     expect(fixture.nativeElement.textContent).toContain('Drink water');
-    expect(button(fixture, 'Delete')).toBeDefined();
+    expect(deleteButton(fixture)).not.toBeNull();
     expect(button(fixture, 'Yes')).toBeUndefined();
   });
 
   it('asks for confirmation after Delete', async () => {
     const fixture = await createRow();
-    button(fixture, 'Delete')!.click();
+    deleteButton(fixture)!.click();
     await fixture.whenStable();
     expect(fixture.nativeElement.textContent).toContain('Delete "Drink water"?');
     expect(button(fixture, 'Yes')).toBeDefined();
     expect(button(fixture, 'No')).toBeDefined();
-    expect(button(fixture, 'Delete')).toBeUndefined();
+    expect(deleteButton(fixture)).toBeNull();
   });
 
   it('moves focus to No when the prompt appears', async () => {
     const fixture = await createRow();
     document.body.appendChild(fixture.nativeElement);
-    button(fixture, 'Delete')!.focus();
-    button(fixture, 'Delete')!.click();
+    deleteButton(fixture)!.focus();
+    deleteButton(fixture)!.click();
     await fixture.whenStable();
     expect(document.activeElement).toBe(button(fixture, 'No'));
   });
@@ -95,7 +111,7 @@ describe('HabitRow', () => {
     const fixture = await createRow();
     const emitted = vi.fn();
     fixture.componentInstance.deleteConfirmed.subscribe(emitted);
-    button(fixture, 'Delete')!.click();
+    deleteButton(fixture)!.click();
     await fixture.whenStable();
     button(fixture, 'Yes')!.click();
     expect(emitted).toHaveBeenCalledOnce();
@@ -105,13 +121,13 @@ describe('HabitRow', () => {
     const fixture = await createRow();
     const emitted = vi.fn();
     fixture.componentInstance.deleteConfirmed.subscribe(emitted);
-    button(fixture, 'Delete')!.click();
+    deleteButton(fixture)!.click();
     await fixture.whenStable();
     button(fixture, 'No')!.click();
     await fixture.whenStable();
     expect(button(fixture, 'Yes')).toBeUndefined();
     expect(emitted).not.toHaveBeenCalled();
-    expect(document.activeElement).toBe(button(fixture, 'Delete'));
+    expect(document.activeElement).toBe(deleteButton(fixture));
   });
 
   it('shows a name containing HTML as plain text', async () => {
@@ -120,45 +136,103 @@ describe('HabitRow', () => {
     expect(fixture.nativeElement.querySelector('b')).toBeNull();
   });
 
-  describe('streak line', () => {
-    function streakLine(fixture: ComponentFixture<HabitRow>): HTMLElement {
-      return fixture.nativeElement.querySelector('p.text-gray-500');
+  describe('streak badge', () => {
+    function badge(fixture: ComponentFixture<HabitRow>): string {
+      const element = fixture.nativeElement.querySelector('[data-testid="streak-badge"]');
+      return element.textContent.replace(/\s+/g, ' ').trim();
     }
 
-    function withStreak(current: number, longest: number): Habit {
-      const streak: HabitStreak = { current, longest, lastDate: null, beforeLast: null };
+    function longest(fixture: ComponentFixture<HabitRow>): string {
+      return fixture.nativeElement
+        .querySelector('[data-testid="longest-streak"]')
+        .textContent.replace(/\s+/g, ' ')
+        .trim();
+    }
+
+    function withStreak(current: number, longestRun: number): Habit {
+      const streak: HabitStreak = {
+        current,
+        longest: longestRun,
+        lastDate: null,
+        beforeLast: null,
+      };
       return { ...HABIT, streak };
     }
 
-    it('shows the current and longest streak under the name', async () => {
+    it('shows the current streak in a badge and the longest streak under it (AC2)', async () => {
       const fixture = await createRow(withStreak(3, 5));
-      expect(streakLine(fixture).textContent?.trim()).toBe(
-        'Current streak: 3 days · Longest: 5 days',
-      );
+      expect(badge(fixture)).toBe('Current streak: 3 days');
+      expect(longest(fixture)).toBe('Longest: 5 days');
+      expect(
+        fixture.nativeElement
+          .querySelector('[data-testid="streak-badge"] .sr-only')
+          .textContent.trim(),
+      ).toBe('Current streak:');
     });
 
     it.each([
-      [1, 1, 'Current streak: 1 day · Longest: 1 day'],
-      [0, 0, 'Current streak: 0 days · Longest: 0 days'],
-      [1, 2, 'Current streak: 1 day · Longest: 2 days'],
-    ])('words %i and %i as "%s"', async (current, longest, expected) => {
-      const fixture = await createRow(withStreak(current, longest));
-      expect(streakLine(fixture).textContent?.trim()).toBe(expected);
+      [1, 1, 'Current streak: 1 day', 'Longest: 1 day'],
+      [0, 0, 'Current streak: 0 days', 'Longest: 0 days'],
+      [1, 2, 'Current streak: 1 day', 'Longest: 2 days'],
+    ])(
+      'words %i and %i as "%s" and "%s"',
+      async (current, longestRun, expectedBadge, expectedLongest) => {
+        const fixture = await createRow(withStreak(current, longestRun));
+        expect(badge(fixture)).toBe(expectedBadge);
+        expect(longest(fixture)).toBe(expectedLongest);
+      },
+    );
+
+    it('greys the flame at 0 and colours it above 0, with no live region', async () => {
+      const zero = await createRow(withStreak(0, 4));
+      expect(
+        zero.nativeElement.querySelector('[data-testid="streak-badge"] app-icon').classList,
+      ).toContain('text-muted');
+      const some = await createRow(withStreak(2, 4));
+      expect(
+        some.nativeElement.querySelector('[data-testid="streak-badge"] app-icon').classList,
+      ).toContain('text-streak');
+      expect(some.nativeElement.querySelector('[aria-live]')).toBeNull();
     });
 
-    it('shows the streak line after the name, in small grey text, with no live region', async () => {
-      const fixture = await createRow(withStreak(3, 5));
-      const line = streakLine(fixture);
-      expect(line.classList.contains('text-sm')).toBe(true);
-      expect(line.getAttribute('aria-live')).toBeNull();
-      expect(nameElement(fixture).compareDocumentPosition(line)).toBe(
-        Node.DOCUMENT_POSITION_FOLLOWING,
+    it('does not strike through the badge when the habit is done', async () => {
+      const fixture = await createRow(withStreak(3, 5), true);
+      expect(
+        fixture.nativeElement
+          .querySelector('[data-testid="streak-badge"]')
+          .classList.contains('line-through'),
+      ).toBe(false);
+    });
+  });
+
+  describe('tick animation', () => {
+    it('pops only after being ticked in this visit, and stops when unticked', async () => {
+      const fixture = await createRow();
+      expect(checkbox(fixture).classList).not.toContain('motion-safe:animate-pop');
+      checkbox(fixture).click();
+      fixture.componentRef.setInput('isDone', true);
+      await fixture.whenStable();
+      expect(checkbox(fixture).classList).toContain('motion-safe:animate-pop');
+      checkbox(fixture).click();
+      fixture.componentRef.setInput('isDone', false);
+      await fixture.whenStable();
+      expect(checkbox(fixture).classList).not.toContain('motion-safe:animate-pop');
+    });
+
+    it('does not pop a habit that is already done when the row is created', async () => {
+      expect(checkbox(await createRow(HABIT, true)).classList).not.toContain(
+        'motion-safe:animate-pop',
       );
     });
+  });
 
-    it('does not strike through the streak line when the habit is done', async () => {
-      const line = streakLine(await createRow(withStreak(3, 5), true));
-      expect(line.classList.contains('line-through')).toBe(false);
-    });
+  it('shows a name containing HTML as plain text in the label, the button label and the confirm', async () => {
+    const fixture = await createRow({ ...HABIT, name: '<b>bold</b>' });
+    const bin = fixture.nativeElement.querySelector('button[aria-label="Delete <b>bold</b>"]');
+    expect(bin).not.toBeNull();
+    bin.click();
+    await fixture.whenStable();
+    expect(fixture.nativeElement.textContent).toContain('Delete "<b>bold</b>"?');
+    expect(fixture.nativeElement.querySelector('b')).toBeNull();
   });
 });

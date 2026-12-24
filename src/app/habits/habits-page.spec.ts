@@ -40,6 +40,9 @@ function rowButton(
 ): HTMLButtonElement {
   const rows: HTMLElement[] = Array.from(fixture.nativeElement.querySelectorAll('li'));
   const row = rows.find((candidate) => candidate.textContent?.includes(habitName))!;
+  if (label === 'Delete') {
+    return row.querySelector<HTMLButtonElement>(`button[aria-label="Delete ${habitName}"]`)!;
+  }
   const buttons: HTMLButtonElement[] = Array.from(row.querySelectorAll('button'));
   return buttons.find((candidate) => candidate.textContent?.trim() === label)!;
 }
@@ -51,12 +54,20 @@ function rowCheckbox(fixture: ComponentFixture<HabitsPage>, habitName: string): 
 }
 
 describe('HabitsPage', () => {
-  it('shows the empty state and no list when there are no habits', async () => {
+  it('shows the friendly empty state and no list or progress card when there are no habits (AC5)', async () => {
     const { fixture } = await createPage([]);
-    expect(fixture.nativeElement.textContent).toContain(
-      'No habits yet. Add your first habit above to get started.',
-    );
+    const text = fixture.nativeElement.textContent;
+    expect(text).toContain('No habits yet');
+    expect(text).toContain('Add your first habit above to get started.');
     expect(fixture.nativeElement.querySelector('ul')).toBeNull();
+    expect(fixture.nativeElement.querySelector('app-today-progress-card')).toBeNull();
+  });
+
+  it('shows the Today progress card when there are habits (AC3)', async () => {
+    const { fixture } = await createPage(['Drink water', 'Read']);
+    const card = fixture.nativeElement.querySelector('app-today-progress-card');
+    expect(card).not.toBeNull();
+    expect(card.textContent).toContain('0 of 2 done');
   });
 
   it('lists the saved habits in order without the empty state', async () => {
@@ -174,6 +185,16 @@ describe('HabitsPage', () => {
       expect(rowCheckbox(fixture, 'Read').checked).toBe(false);
     });
 
+    it('moves the progress count when a habit is ticked (AC3)', async () => {
+      const { fixture } = await createPage(['Drink water', 'Read']);
+      const card = (): string =>
+        fixture.nativeElement.querySelector('app-today-progress-card').textContent;
+      expect(card()).toContain('0 of 2 done');
+      rowCheckbox(fixture, 'Drink water').click();
+      await fixture.whenStable();
+      expect(card()).toContain('1 of 2 done');
+    });
+
     it('keeps the tick and shows the save-failed message when saving fails', async () => {
       const { fixture, storage } = await createPage(['Drink water']);
       storage.shouldFailWrites = true;
@@ -204,7 +225,9 @@ describe('HabitsPage', () => {
 
     function rowText(fixture: ComponentFixture<HabitsPage>, habitName: string): string {
       const rows: HTMLElement[] = Array.from(fixture.nativeElement.querySelectorAll('li'));
-      return rows.find((candidate) => candidate.textContent?.includes(habitName))!.textContent!;
+      return rows
+        .find((candidate) => candidate.textContent?.includes(habitName))!
+        .textContent!.replace(/\s+/g, ' ');
     }
 
     function seedRun(storage: MemoryStorage): void {
@@ -226,11 +249,14 @@ describe('HabitsPage', () => {
 
     it('updates the clicked habit’s streak line at once and leaves the others (AC5)', async () => {
       const { fixture } = await createPage([], seedRun);
-      expect(rowText(fixture, 'Drink water')).toContain('Current streak: 2 days · Longest: 2 days');
+      expect(rowText(fixture, 'Drink water')).toContain('Current streak: 2 days');
+      expect(rowText(fixture, 'Drink water')).toContain('Longest: 2 days');
       rowCheckbox(fixture, 'Drink water').click();
       await fixture.whenStable();
-      expect(rowText(fixture, 'Drink water')).toContain('Current streak: 3 days · Longest: 3 days');
-      expect(rowText(fixture, 'Read')).toContain('Current streak: 0 days · Longest: 0 days');
+      expect(rowText(fixture, 'Drink water')).toContain('Current streak: 3 days');
+      expect(rowText(fixture, 'Drink water')).toContain('Longest: 3 days');
+      expect(rowText(fixture, 'Read')).toContain('Current streak: 0 days');
+      expect(rowText(fixture, 'Read')).toContain('Longest: 0 days');
     });
 
     it('puts the streak line back when the box is unticked', async () => {
@@ -239,7 +265,8 @@ describe('HabitsPage', () => {
       await fixture.whenStable();
       rowCheckbox(fixture, 'Drink water').click();
       await fixture.whenStable();
-      expect(rowText(fixture, 'Drink water')).toContain('Current streak: 2 days · Longest: 2 days');
+      expect(rowText(fixture, 'Drink water')).toContain('Current streak: 2 days');
+      expect(rowText(fixture, 'Drink water')).toContain('Longest: 2 days');
     });
   });
 });
