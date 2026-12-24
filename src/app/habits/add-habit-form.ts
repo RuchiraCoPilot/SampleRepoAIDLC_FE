@@ -6,6 +6,7 @@ import {
   signal,
   viewChild,
 } from '@angular/core';
+import { Icon } from '../shared/icon';
 import { HabitNameError, MAX_HABIT_NAME_LENGTH } from './habit-name';
 import { HabitStore } from './habit-store';
 
@@ -23,6 +24,7 @@ function describeError(error: HabitNameError, typedName: string): string {
 @Component({
   selector: 'app-add-habit-form',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [Icon],
   templateUrl: './add-habit-form.html',
 })
 export class AddHabitForm {

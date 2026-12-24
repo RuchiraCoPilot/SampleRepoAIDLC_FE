@@ -1,16 +1,30 @@
-<main class="mx-auto flex max-w-xl flex-col gap-4 p-6">
-  <h1 class="text-2xl font-bold">Habits</h1>
-  <p>Today: {{ todayDate() | date: 'fullDate' }}</p>
-  <app-add-habit-form />
+<main class="mx-auto flex max-w-xl flex-col gap-4 px-4 py-6 sm:px-6">
+  <h1 class="text-2xl font-extrabold">Habits</h1>
+  <p class="text-muted">Today: {{ todayDate() | date: 'fullDate' }}</p>
+  @if (store.habits().length > 0) {
+    <app-today-progress-card />
+  }
+  <app-card>
+    <app-add-habit-form />
+  </app-card>
   @if (store.saveFailed()) {
-    <p role="alert" class="rounded border border-red-700 bg-red-50 p-2 text-red-700">
+    <p role="alert" class="rounded-xl border border-danger bg-danger-soft p-3 text-danger">
       Couldn't save your habits in this browser — changes will be lost on reload.
     </p>
   }
   @if (store.habits().length === 0) {
-    <p>No habits yet. Add your first habit above to get started.</p>
+    <app-card>
+      <div class="flex flex-col items-center gap-2 py-4 text-center">
+        <app-icon name="sprout" class="size-10 text-accent" />
+        <h2 class="text-xl font-bold">No habits yet</h2>
+        <p class="flex items-center gap-1 text-muted">
+          <app-icon name="arrow-up" class="size-4" />
+          Add your first habit above to get started.
+        </p>
+      </div>
+    </app-card>
   } @else {
-    <ul class="divide-y divide-gray-200">
+    <ul class="flex flex-col gap-3">
       @for (habit of store.habits(); track habit.id) {
         <li>
           <app-habit-row
