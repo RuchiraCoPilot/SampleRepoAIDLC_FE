@@ -3,6 +3,7 @@ import { EMPTY_STREAK } from '../habits/streak';
 import {
   buildHeatmapDays,
   buildHeatmapRows,
+  buildMonthLabels,
   countDoneOn,
   levelForCount,
   weekdayIndex,
@@ -128,5 +129,45 @@ describe('levelForCount', () => {
     [0, 0, 0],
   ])('gives %i of %i habits level %i', (done, total, level) => {
     expect(levelForCount(done, total)).toBe(level);
+  });
+});
+
+describe('buildMonthLabels', () => {
+  it('puts each month at the column holding its 1st (today 2026-12-22)', () => {
+    expect(buildMonthLabels(buildHeatmapRows('2026-12-22'))).toEqual([
+      { text: 'Oct', span: 4 },
+      { text: 'Nov', span: 5 },
+      { text: 'Dec', span: 4 },
+    ]);
+  });
+
+  it('blanks a first label that spans only one column (today 2027-01-12)', () => {
+    expect(buildMonthLabels(buildHeatmapRows('2027-01-12'))).toEqual([
+      { text: '', span: 1 },
+      { text: 'Nov', span: 5 },
+      { text: 'Dec', span: 4 },
+      { text: 'Jan', span: 3 },
+    ]);
+  });
+
+  it.each([
+    '2026-12-22',
+    '2026-12-20',
+    '2026-12-31',
+    '2027-01-01',
+    '2028-02-29',
+    '2026-03-01',
+    '2026-11-30',
+  ])('has spans that add up to the columns, for today %s', (today) => {
+    const rows = buildHeatmapRows(today);
+    const labels = buildMonthLabels(rows);
+    expect(labels.reduce((sum, label) => sum + label.span, 0)).toBe(rows[0].length);
+    expect(labels.every((label) => label.span >= 1)).toBe(true);
+    if (labels[0].span < 2) {
+      expect(labels[0].text).toBe('');
+    } else {
+      expect(labels[0].text).not.toBe('');
+    }
+    expect(labels.slice(1).every((label) => label.text !== '')).toBe(true);
   });
 });
