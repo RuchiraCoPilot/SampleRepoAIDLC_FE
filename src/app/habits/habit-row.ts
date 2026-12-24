@@ -11,6 +11,7 @@ import {
   signal,
   viewChild,
 } from '@angular/core';
+import { Icon } from '../shared/icon';
 import { Habit } from './habit';
 
 function formatDays(count: number): string {
@@ -20,6 +21,7 @@ function formatDays(count: number): string {
 @Component({
   selector: 'app-habit-row',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [Icon],
   templateUrl: './habit-row.html',
 })
 export class HabitRow {
@@ -28,14 +30,18 @@ export class HabitRow {
   readonly doneChange = output<boolean>();
   readonly deleteConfirmed = output<void>();
   protected readonly isConfirming = signal(false);
-  protected readonly streakText = computed(() => {
-    const { current, longest } = this.habit().streak;
-    return `Current streak: ${formatDays(current)} · Longest: ${formatDays(longest)}`;
-  });
+  protected readonly justTicked = signal(false);
+  protected readonly currentText = computed(() => formatDays(this.habit().streak.current));
+  protected readonly longestText = computed(() => formatDays(this.habit().streak.longest));
 
   private readonly deleteButton = viewChild<ElementRef<HTMLButtonElement>>('deleteButton');
   private readonly noButton = viewChild<ElementRef<HTMLButtonElement>>('noButton');
   private readonly injector = inject(Injector);
+
+  protected onToggle(checked: boolean): void {
+    this.justTicked.set(checked);
+    this.doneChange.emit(checked);
+  }
 
   protected startDelete(): void {
     this.isConfirming.set(true);
